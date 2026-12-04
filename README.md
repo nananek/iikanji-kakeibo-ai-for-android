@@ -76,7 +76,7 @@ export ANDROID_HOME=$HOME/android-sdk
 
 ## サーバー側に必要なもの
 
-このアプリは いいかんじ™家計簿 v4.4 以降の次の API を使います。
+このアプリは いいかんじ™家計簿 **v4.5.0 以降** の次の API を使います。
 
 - `GET /api/v1/accounts` — 下書き編集の科目選択
 - `GET /api/v1/ai/drafts/<id>/image` — 下書き画像（Web で作った下書きも表示）
