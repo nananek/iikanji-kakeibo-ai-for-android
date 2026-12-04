@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -65,6 +66,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import work.chromoly.kakeibo.ai.core.Draft
 import work.chromoly.kakeibo.ai.core.OutboxItem
+import work.chromoly.kakeibo.ai.data.AppAction
 import work.chromoly.kakeibo.ai.data.NetStatus
 import work.chromoly.kakeibo.ai.data.Repository
 import work.chromoly.kakeibo.ai.media.ImagePreparer
@@ -74,9 +76,12 @@ import work.chromoly.kakeibo.ai.ui.screens.DraftsScreen
 import work.chromoly.kakeibo.ai.ui.screens.ErrorsScreen
 import work.chromoly.kakeibo.ai.ui.screens.OutboxScreen
 import work.chromoly.kakeibo.ai.ui.screens.SettingsScreen
+import work.chromoly.kakeibo.ai.ui.screens.StartScreen
+import work.chromoly.kakeibo.ai.widget.CaptureWidgetProvider
 import work.chromoly.kakeibo.ai.ui.theme.KakeiboColors
 
 enum class Tab(val label: String, val icon: ImageVector) {
+    Start("起票", Icons.Filled.AddAPhoto),
     Drafts("下書き", Icons.Outlined.Receipt),
     Outbox("未送信", Icons.Filled.CloudUpload),
     Errors("エラー", Icons.Filled.ErrorOutline),
@@ -134,9 +139,8 @@ fun KakeiboRoot(repository: Repository) {
     }
 
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
-    var tab by remember { mutableStateOf(Tab.Drafts) }
+    var tab by remember { mutableStateOf(Tab.Start) }
     var refreshing by remember { mutableStateOf(false) }
-    var captureChoice by remember { mutableStateOf(false) }
     var preparing by remember { mutableStateOf(false) }
 
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -155,6 +159,21 @@ fun KakeiboRoot(repository: Repository) {
                 preparing = false
             }
         }
+    }
+
+    LaunchedEffect(Unit) {
+        repository.actions.collect { action ->
+            when (action) {
+                AppAction.Capture -> route = Route.Capture
+                AppAction.Pick -> galleryLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(items.size) {
+        CaptureWidgetProvider.refresh(context, items.size)
     }
 
     LaunchedEffect(tab, loggedIn) {
@@ -183,7 +202,8 @@ fun KakeiboRoot(repository: Repository) {
 
     val title = when (val current = route) {
         Route.Tabs -> when (tab) {
-            Tab.Drafts -> "AI証憑仕訳"
+            Tab.Start -> "AI証憑仕訳"
+            Tab.Drafts -> "AI 下書き"
             Tab.Outbox -> "未送信"
             Tab.Errors -> "送信エラー"
         }
@@ -270,21 +290,25 @@ fun KakeiboRoot(repository: Repository) {
                 }
             }
         },
-        floatingActionButton = {
-            if (route is Route.Tabs && tab != Tab.Errors) {
-                ExtendedFloatingActionButton(
-                    onClick = { captureChoice = true },
-                    containerColor = KakeiboColors.Primary,
-                    contentColor = Color.White,
-                    icon = { Icon(Icons.Filled.CameraAlt, contentDescription = null) },
-                    text = { Text("撮影") },
-                )
-            }
-        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { innerPadding ->
         when (val current = route) {
             Route.Tabs -> when (tab) {
+                Tab.Start -> StartScreen(
+                    items = items,
+                    draftCount = drafts.size,
+                    wifiOnly = settings.wifiOnly,
+                    onCapture = { route = Route.Capture },
+                    onPickFromGallery = {
+                        galleryLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onOpenOutbox = { tab = Tab.Outbox },
+                    onOpenDrafts = { tab = Tab.Drafts },
+                    contentPadding = innerPadding,
+                )
+
                 Tab.Drafts -> DraftsScreen(
                     drafts = drafts,
                     refreshing = refreshing,
@@ -386,40 +410,6 @@ fun KakeiboRoot(repository: Repository) {
 
             Route.Capture -> Unit
         }
-    }
-
-    if (captureChoice) {
-        AlertDialog(
-            onDismissRequest = { captureChoice = false },
-            title = { Text("証憑を追加") },
-            confirmButton = {},
-            dismissButton = {},
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("領収書・レシートを撮影するか、フォトアルバムから選びます。")
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = {
-                        captureChoice = false
-                        route = Route.Capture
-                    }) {
-                        Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("カメラで撮影")
-                    }
-                    TextButton(onClick = {
-                        captureChoice = false
-                        galleryLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    }) {
-                        Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("フォトアルバムから選ぶ")
-                    }
-                    TextButton(onClick = { captureChoice = false }) { Text("キャンセル") }
-                }
-            },
-        )
     }
 
     if (preparing) {

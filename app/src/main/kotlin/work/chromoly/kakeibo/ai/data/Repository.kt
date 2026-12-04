@@ -41,6 +41,9 @@ import java.util.UUID
 
 enum class SyncOutcome { DONE, RETRY }
 
+/** ホーム画面ウィジェットなど、外から画面遷移を頼むための合図。 */
+enum class AppAction { Capture, Pick }
+
 /**
  * 画面とバックグラウンド (WorkManager) が共有する唯一の入り口。
  * ここに業務の順序を集め、画面は状態を購読するだけにする。
@@ -97,6 +100,13 @@ class Repository(
 
     private val loginUrlChannel = Channel<String>(Channel.CONFLATED)
     val loginUrls = loginUrlChannel.receiveAsFlow()
+
+    private val actionChannel = Channel<AppAction>(Channel.BUFFERED)
+    val actions = actionChannel.receiveAsFlow()
+
+    fun postAction(action: AppAction) {
+        actionChannel.trySend(action)
+    }
 
     private val initMutex = Mutex()
     private var initialized = false

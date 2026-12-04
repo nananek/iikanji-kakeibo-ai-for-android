@@ -2,4 +2,8 @@
 <resources>
     <string name="app_name">AI証憑仕訳</string>
     <string name="app_name_full">AI証憑仕訳 for いいかんじ™家計簿</string>
+    <string name="widget_description">証憑をためる: 撮影とアルバムから</string>
+    <string name="widget_capture">撮影</string>
+    <string name="widget_pick">アルバム</string>
+    <string name="widget_status_empty">送信待ちはありません</string>
 </resources>
