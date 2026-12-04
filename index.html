@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI証憑仕訳 for いいかんじ™家計簿</title>
+<style>
+  :root { --primary:#0d6efd; --dark:#212529; --body:#f8f9fa; --border:#dee2e6; --muted:#6c757d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--body); color:#212529;
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height:1.6; }
+  header { background:var(--dark); color:#fff; padding:16px 20px; font-weight:700; }
+  main { max-width:760px; margin:0 auto; padding:20px 16px 48px; }
+  .card { background:#fff; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,.08);
+          padding:16px; margin:12px 0; }
+  h1 { font-size:1.4rem; margin:.2em 0; }
+  h2 { font-size:1.05rem; margin:.2em 0 .4em; }
+  p, li { font-size:.95rem; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.85rem;
+                overflow-wrap:anywhere; }
+  .muted { color:var(--muted); }
+  .qr { text-align:center; }
+  .qr img { width:min(260px, 70vw); image-rendering: pixelated; }
+  .btn { display:inline-block; background:var(--primary); color:#fff; text-decoration:none;
+         padding:12px 18px; border-radius:6px; font-weight:600; margin-top:8px; }
+  ol { padding-left:1.2em; }
+  .fp { background:#f1f3f5; border:1px solid var(--border); border-radius:6px; padding:10px; }
+</style>
+</head>
+<body>
+<header>AI証憑仕訳 for いいかんじ™家計簿</header>
+<main>
+  <h1>AI証憑仕訳 for いいかんじ™家計簿</h1>
+  <p class="muted">領収書を撮ってためる → Wi-Fi で AI 解析 → 下書きを確認して登録。
+    パスキーでログインする Android アプリです。</p>
+
+  <div class="card qr">
+    <h2>F-Droid リポジトリを追加</h2>
+    <img src="fdroid-qr.png" alt="F-Droid repository QR code">
+    <p class="muted">F-Droid → 設定 → リポジトリ → ＋ → QR を読み取る</p>
+    <a class="btn" href="fdroidrepos://nananek.github.io/iikanji-kakeibo-ai-for-android/repo?fingerprint=70CA83A05E8BEA8DD616629A98B85BBDD38B6A7640A6D5A713EF6973CDB6B9F8">F-Droid で開く</a>
+  </div>
+
+  <div class="card">
+    <h2>手動で追加する場合</h2>
+    <p>リポジトリ URL</p>
+    <p class="fp mono">https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo</p>
+    <p>署名証明書の指紋 (SHA-256)</p>
+    <p class="fp mono">70:CA:83:A0:5E:8B:EA:8D:D6:16:62:9A:98:B8:5B:BD:D3:8B:6A:76:40:A6:D5:A7:13:EF:69:73:CD:B6:B9:F8</p>
+  </div>
+
+  <div class="card">
+    <h2>インストールの手順</h2>
+    <ol>
+      <li>F-Droid 本体を入れる (<a href="https://f-droid.org/F-Droid.apk">F-Droid.apk</a>)</li>
+      <li>上の QR を読み取ってリポジトリを追加</li>
+      <li>「AI証憑仕訳」を検索してインストール</li>
+      <li>アプリの設定でサーバー URL を入れて、パスキーでログイン</li>
+    </ol>
+    <p class="muted">APK はこのリポジトリの鍵で自己署名されています。Play ストア版はありません。</p>
+  </div>
+
+  <div class="card">
+    <h2>リンク</h2>
+    <ul>
+      <li><a href="https://github.com/nananek/iikanji-kakeibo-ai-for-android">ソースコード</a></li>
+      <li><a href="repo/">リポジトリのファイル一覧</a></li>
+      <li><a href="repo/work.chromoly.kakeibo.ai_1.apk">APK を直接ダウンロード</a></li>
+    </ul>
+  </div>
+</main>
+</body>
+</html>
