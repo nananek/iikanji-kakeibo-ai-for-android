@@ -23,6 +23,8 @@ F-Droid クライアントで下の QR を読み取るか、リポジトリ URL 
 https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo
 指紋 (SHA-256):
 70CA83A05E8BEA8DD616629A98B85BBDD38B6A7640A6D5A713EF6973CDB6B9F8
+共有リンク (F-Droid に貼る / QR の中身):
+https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo?fingerprint=70CA83A05E8BEA8DD616629A98B85BBDD38B6A7640A6D5A713EF6973CDB6B9F8
 ```
 
 - F-Droid 本体: <https://f-droid.org/F-Droid.apk>
