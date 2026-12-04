@@ -5,5 +5,5 @@ package work.chromoly.kakeibo.ai.ui
  * Activity の onKeyDown から呼び、画面を離れたら null に戻す。
  */
 object ShutterController {
-    var handler: (() -> Unit)? = null
+    var handler: (() -> Boolean)? = null
 }

@@ -71,6 +71,7 @@ import work.chromoly.kakeibo.ai.data.NetStatus
 import work.chromoly.kakeibo.ai.data.Repository
 import work.chromoly.kakeibo.ai.media.ImagePreparer
 import work.chromoly.kakeibo.ai.ui.screens.CaptureScreen
+import work.chromoly.kakeibo.ai.ui.screens.ConfirmCaptureScreen
 import work.chromoly.kakeibo.ai.ui.screens.DraftEditScreen
 import work.chromoly.kakeibo.ai.ui.screens.DraftsScreen
 import work.chromoly.kakeibo.ai.ui.screens.ErrorsScreen
@@ -90,6 +91,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 sealed interface Route {
     data object Tabs : Route
     data object Capture : Route
+    data object Confirm : Route
     data class Edit(val draftId: Long) : Route
     data object Settings : Route
 }
@@ -141,6 +143,7 @@ fun KakeiboRoot(repository: Repository) {
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
     var tab by remember { mutableStateOf(Tab.Start) }
     var refreshing by remember { mutableStateOf(false) }
+    var pendingCapture by remember { mutableStateOf<ByteArray?>(null) }
     var preparing by remember { mutableStateOf(false) }
 
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -151,8 +154,8 @@ fun KakeiboRoot(repository: Repository) {
             preparing = true
             try {
                 val prepared = ImagePreparer.fromUri(context, uri)
-                repository.enqueueCapture(prepared.bytes, prepared.mime, "")
-                tab = Tab.Outbox
+                pendingCapture = prepared.bytes
+                route = Route.Confirm
             } catch (t: Throwable) {
                 snackbar.showSnackbar("画像を読み込めませんでした: ${t.message}")
             } finally {
@@ -187,18 +190,18 @@ fun KakeiboRoot(repository: Repository) {
     if (route is Route.Capture) {
         CaptureScreen(
             onCaptured = { bytes ->
-                scope.launch {
-                    repository.enqueueCapture(bytes, "image/jpeg", "")
-                    route = Route.Tabs
-                    tab = Tab.Outbox
-                }
+                pendingCapture = bytes
+                route = Route.Confirm
             },
             onClose = { route = Route.Tabs },
         )
         return
     }
 
-    BackHandler(enabled = route != Route.Tabs) { route = Route.Tabs }
+    BackHandler(enabled = route != Route.Tabs) {
+        if (route is Route.Confirm) pendingCapture = null
+        route = Route.Tabs
+    }
 
     val title = when (val current = route) {
         Route.Tabs -> when (tab) {
@@ -208,6 +211,7 @@ fun KakeiboRoot(repository: Repository) {
             Tab.Errors -> "送信エラー"
         }
         Route.Settings -> "設定"
+        Route.Confirm -> "確認"
         is Route.Edit -> "仕訳の確認・修正"
         Route.Capture -> ""
     }
@@ -389,6 +393,27 @@ fun KakeiboRoot(repository: Repository) {
                             },
                         )
                     }
+                }
+            }
+
+            Route.Confirm -> {
+                val image = pendingCapture
+                if (image != null) {
+                    ConfirmCaptureScreen(
+                        image = image,
+                        busy = false,
+                        onSend = { comment ->
+                            scope.launch {
+                                repository.enqueueCapture(image, "image/jpeg", comment)
+                                pendingCapture = null
+                                route = Route.Tabs
+                                tab = Tab.Outbox
+                            }
+                        },
+                        contentPadding = innerPadding,
+                    )
+                } else {
+                    LaunchedEffect(Unit) { route = Route.Tabs }
                 }
             }
 

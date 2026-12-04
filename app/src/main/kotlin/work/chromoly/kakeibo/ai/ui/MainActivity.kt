@@ -44,9 +44,9 @@ class MainActivity : ComponentActivity() {
 
     /** 撮影画面では音量ボタンをシャッターにする。 */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (isShutterKey(keyCode) && ShutterController.handler != null) {
-            if (event.repeatCount == 0) ShutterController.handler?.invoke()
-            return true
+        val handler = ShutterController.handler
+        if (isShutterKey(keyCode) && handler != null) {
+            if (event.repeatCount == 0 && handler.invoke()) return true
         }
         return super.onKeyDown(keyCode, event)
     }

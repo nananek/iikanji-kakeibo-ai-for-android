@@ -149,8 +149,8 @@ fun CaptureScreen(
     }
 
 
-    fun takePhoto() {
-        val capture = imageCapture ?: return
+    fun takePhoto(): Boolean {
+        val capture = imageCapture ?: return false
         working = true
         error = null
         val file = File.createTempFile("receipt-", ".jpg", context.cacheDir)
@@ -181,6 +181,7 @@ fun CaptureScreen(
                 }
             },
         )
+        return true
     }
 
     val shutter = rememberUpdatedState { takePhoto() }
