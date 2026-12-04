@@ -39,10 +39,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,6 +61,7 @@ import androidx.core.content.ContextCompat
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import work.chromoly.kakeibo.ai.ui.ShutterController
 import work.chromoly.kakeibo.ai.media.ImagePreparer
 import work.chromoly.kakeibo.ai.media.ReceiptAlbum
 import java.io.File
@@ -88,7 +88,7 @@ private suspend fun <T> ListenableFuture<T>.await(context: Context): T =
  */
 @Composable
 fun CaptureScreen(
-    onCaptured: (bytes: ByteArray, comment: String) -> Unit,
+    onCaptured: (bytes: ByteArray) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -108,7 +108,6 @@ fun CaptureScreen(
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var comment by remember { mutableStateOf("") }
 
     val previewView = remember {
         PreviewView(context).apply {
@@ -149,9 +148,6 @@ fun CaptureScreen(
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { runCatching { provider?.unbindAll() } }
-    }
 
     fun takePhoto() {
         val capture = imageCapture ?: return
@@ -169,7 +165,7 @@ fun CaptureScreen(
                             val prepared = ImagePreparer.fromFile(file.path)
                             // 端末の「レシート」アルバムにも保存する
                             ReceiptAlbum.save(context, prepared.bytes)
-                            onCaptured(prepared.bytes, comment.trim())
+                            onCaptured(prepared.bytes)
                         } catch (t: Throwable) {
                             error = "画像を保存できませんでした: ${t.message}"
                         } finally {
@@ -187,6 +183,15 @@ fun CaptureScreen(
         )
     }
 
+    val shutter = rememberUpdatedState { takePhoto() }
+    DisposableEffect(Unit) {
+        ShutterController.handler = { shutter.value() }
+        onDispose {
+            ShutterController.handler = null
+            runCatching { provider?.unbindAll() }
+        }
+    }
+
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -196,7 +201,7 @@ fun CaptureScreen(
             error = null
             try {
                 val prepared = ImagePreparer.fromUri(context, uri)
-                onCaptured(prepared.bytes, comment.trim())
+                onCaptured(prepared.bytes)
             } catch (t: Throwable) {
                 error = "画像を読み込めませんでした: ${t.message}"
             } finally {
@@ -263,27 +268,8 @@ fun CaptureScreen(
                 .fillMaxWidth()
                 .background(Color(0x99000000))
                 .padding(horizontal = 16.dp)
-                .padding(top = 12.dp, bottom = 28.dp),
+                .padding(top = 14.dp, bottom = 32.dp),
         ) {
-            TextField(
-                value = comment,
-                onValueChange = { comment = it.take(200) },
-                placeholder = { Text("メモ（任意）: 会社の懇親会 など", color = Color(0xFFADB5BD)) },
-                singleLine = true,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color(0x33FFFFFF),
-                    unfocusedContainerColor = Color(0x22FFFFFF),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    cursorColor = Color.White,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp)),
-            )
-            Spacer(Modifier.height(16.dp))
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
                     onClick = {

@@ -186,9 +186,9 @@ fun KakeiboRoot(repository: Repository) {
 
     if (route is Route.Capture) {
         CaptureScreen(
-            onCaptured = { bytes, comment ->
+            onCaptured = { bytes ->
                 scope.launch {
-                    repository.enqueueCapture(bytes, "image/jpeg", comment)
+                    repository.enqueueCapture(bytes, "image/jpeg", "")
                     route = Route.Tabs
                     tab = Tab.Outbox
                 }

@@ -3,6 +3,7 @@ package work.chromoly.kakeibo.ai.ui
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -40,6 +41,23 @@ class MainActivity : ComponentActivity() {
         intent.dataString?.let { repository.handleCallback(it) }
         handleAction(intent)
     }
+
+    /** 撮影画面では音量ボタンをシャッターにする。 */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (isShutterKey(keyCode) && ShutterController.handler != null) {
+            if (event.repeatCount == 0) ShutterController.handler?.invoke()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (isShutterKey(keyCode) && ShutterController.handler != null) return true
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun isShutterKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
 
     /** ホーム画面ウィジェットからの「撮影 / アルバム」。 */
     private fun handleAction(intent: Intent?) {
