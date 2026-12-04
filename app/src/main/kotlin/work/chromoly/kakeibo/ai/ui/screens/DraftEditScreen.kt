@@ -340,14 +340,8 @@ fun DraftEditScreen(
                 Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
                 ) {
-                    Text(
-                        "登録できないときは未送信に保存し、Wi-Fi 接続時に送ります。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = KakeiboColors.Muted,
-                        modifier = Modifier.weight(1f),
-                    )
                     TextButton(onClick = { confirmDelete = true }) {
                         Text("削除", color = KakeiboColors.Danger)
                     }

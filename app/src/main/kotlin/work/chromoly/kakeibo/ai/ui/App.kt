@@ -257,9 +257,10 @@ fun KakeiboRoot(repository: Repository) {
                 NavigationBar(containerColor = KakeiboColors.Card, tonalElevation = 3.dp) {
                     Tab.entries.forEach { entry ->
                         val count = when (entry) {
+                            Tab.Drafts -> drafts.size
                             Tab.Outbox -> items.size
                             Tab.Errors -> errors.count { !it.resolved }
-                            else -> 0
+                            Tab.Start -> 0
                         }
                         NavigationBarItem(
                             selected = tab == entry,
@@ -295,17 +296,12 @@ fun KakeiboRoot(repository: Repository) {
         when (val current = route) {
             Route.Tabs -> when (tab) {
                 Tab.Start -> StartScreen(
-                    items = items,
-                    draftCount = drafts.size,
-                    wifiOnly = settings.wifiOnly,
                     onCapture = { route = Route.Capture },
                     onPickFromGallery = {
                         galleryLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
-                    onOpenOutbox = { tab = Tab.Outbox },
-                    onOpenDrafts = { tab = Tab.Drafts },
                     contentPadding = innerPadding,
                 )
 

@@ -216,7 +216,7 @@ fun CaptureScreen(
                 Text("カメラへのアクセスが必要です", color = Color.White, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "撮影したレシートは端末の「レシート」アルバムにも保存されます。",
+                    "領収書を写してシャッターを押してください。",
                     color = Color(0xFFCED4DA),
                     style = MaterialTheme.typography.bodySmall,
                 )
