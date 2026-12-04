@@ -1,0 +1,126 @@
+package work.chromoly.kakeibo.ai.core
+
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * 未送信キューをサーバーへ流す。UI にも WorkManager にも依存しないので、
+ * JVM テストで「Wi-Fi 待ちの撮りため → 一括送信」の遷移をそのまま検証できる。
+ */
+class SyncEngine(
+    private val outbox: OutboxStore,
+    private val drafts: DraftCache,
+    private val api: KakeiboApi,
+    private val nowIso: () -> String = { Instant.now().toString() },
+    private val newId: () -> String = { UUID.randomUUID().toString() },
+) {
+
+    suspend fun run(): SyncReport {
+        val report = SyncReport()
+        // 処理中に増えた分は次の run に回す (スナップショットを取る)。
+        for (item in outbox.items.value) {
+            when (item.state) {
+                OutboxState.CAPTURED -> analyze(item, report)
+                OutboxState.NEEDS_SEND -> submit(item, report)
+                OutboxState.ERROR -> Unit
+            }
+            if (report.permissionErrors > 0) break
+        }
+        return report
+    }
+
+    private suspend fun analyze(item: OutboxItem, report: SyncReport) {
+        val bytes = outbox.image(item.imageFile)
+        if (bytes == null) {
+            markPermanent(item, ErrorKind.ANALYZE, "画像ファイルが見つかりません。", null, report)
+            return
+        }
+        try {
+            val result = api.analyze(bytes, item.mime, item.comment)
+            val draft = Draft(
+                id = result.draftId,
+                status = "analyzed",
+                comment = item.comment,
+                createdAt = nowIso(),
+                summary = summarize(result.suggestions),
+                suggestions = result.suggestions,
+            )
+            drafts.put(draft)
+            drafts.putImage(draft.id, bytes)
+            // 解析が済んだらサーバー側の下書きが正になる。端末の画像は drafts 側に残す。
+            outbox.remove(item.id)
+            outbox.resolveErrors(item.id)
+            report.analyzed++
+        } catch (t: Throwable) {
+            fail(item, ErrorKind.ANALYZE, t, report)
+        }
+    }
+
+    private suspend fun submit(item: OutboxItem, report: SyncReport) {
+        val payload = item.payload
+        if (payload == null) {
+            markPermanent(item, ErrorKind.SUBMIT, "送信内容がありません。", null, report)
+            return
+        }
+        try {
+            api.createJournal(payload)
+            payload.draftId?.let { drafts.remove(it) }
+            outbox.remove(item.id)
+            outbox.resolveErrors(item.id)
+            report.submitted++
+        } catch (t: Throwable) {
+            fail(item, ErrorKind.SUBMIT, t, report)
+        }
+    }
+
+    private suspend fun fail(item: OutboxItem, kind: ErrorKind, t: Throwable, report: SyncReport) {
+        val message = failureMessage(t)
+        if (t is NotLoggedInException) {
+            report.permissionErrors++
+            outbox.addError(
+                ErrorRecord(
+                    id = newId(), at = nowIso(), kind = ErrorKind.AUTH, target = item.id,
+                    status = 401, message = message, transient = false,
+                )
+            )
+            return
+        }
+        if (isTransientFailure(t)) {
+            // 通信断・5xx: 状態は変えずに次の機会へ。履歴には残す。
+            outbox.update(item.copy(attempts = item.attempts + 1, lastError = message))
+            outbox.addError(
+                ErrorRecord(
+                    id = newId(), at = nowIso(), kind = kind, target = item.id,
+                    status = (t as? ApiException)?.status,
+                    message = message, transient = true,
+                )
+            )
+        } else {
+            markPermanent(item, kind, message, (t as? ApiException)?.status, report)
+        }
+    }
+
+    private suspend fun markPermanent(
+        item: OutboxItem,
+        kind: ErrorKind,
+        message: String,
+        status: Int?,
+        report: SyncReport,
+    ) {
+        outbox.update(
+            item.copy(
+                state = OutboxState.ERROR,
+                attempts = item.attempts + 1,
+                lastError = message,
+            )
+        )
+        outbox.addError(
+            ErrorRecord(
+                id = newId(), at = nowIso(), kind = kind, target = item.id,
+                status = status, message = message, transient = false,
+            )
+        )
+        report.failed++
+        if (report.firstError == null) report.firstError = message
+    }
+}

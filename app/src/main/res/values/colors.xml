@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0D6EFD</color>
+    <color name="kakeibo_primary">#0D6EFD</color>
+    <color name="kakeibo_body">#F8F9FA</color>
+    <color name="kakeibo_dark">#212529</color>
+</resources>

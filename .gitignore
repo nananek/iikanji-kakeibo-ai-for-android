@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.DS_Store
+# 署名鍵は ~/.config/kakeibo-ai/ に置く (ツリーには入れない)
+*.jks
+*.keystore
+keystore.properties
