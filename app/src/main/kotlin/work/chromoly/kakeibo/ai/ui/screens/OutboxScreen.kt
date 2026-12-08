@@ -24,13 +24,10 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Receipt
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,8 +48,11 @@ import work.chromoly.kakeibo.ai.ui.components.Amount
 import work.chromoly.kakeibo.ai.ui.components.Badge
 import work.chromoly.kakeibo.ai.ui.components.ByteThumbnail
 import work.chromoly.kakeibo.ai.ui.components.EmptyState
+import work.chromoly.kakeibo.ai.ui.components.KakeiboButton
 import work.chromoly.kakeibo.ai.ui.components.KakeiboCard
 import work.chromoly.kakeibo.ai.ui.components.KakeiboCardHeader
+import work.chromoly.kakeibo.ai.ui.components.KakeiboIconButton
+import work.chromoly.kakeibo.ai.ui.components.KakeiboOutlinedButton
 import work.chromoly.kakeibo.ai.ui.components.MutedText
 import work.chromoly.kakeibo.ai.ui.formatDateTime
 import work.chromoly.kakeibo.ai.ui.theme.KakeiboColors
@@ -120,15 +120,21 @@ fun OutboxScreen(
                     if (syncing) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
-                    Button(
+                    KakeiboButton(
                         onClick = onSendNow,
-                        enabled = items.isNotEmpty() && net != NetStatus.OFFLINE,
+                        enabled = items.isNotEmpty() && net != NetStatus.OFFLINE && !syncing,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = KakeiboColors.Primary),
                     ) {
                         Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (wifiOnly && net == NetStatus.MOBILE) "モバイル通信で今すぐ送信" else "今すぐ送信")
+                        Text(
+                            when {
+                                syncing -> "送信中…"
+                                wifiOnly && net == NetStatus.MOBILE -> "モバイル通信で今すぐ送信"
+                                else -> "今すぐ送信"
+                            }
+                        )
                     }
                 }
             }
@@ -222,12 +228,12 @@ private fun OutboxCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onRetry) {
+            KakeiboOutlinedButton(onClick = onRetry) {
                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(if (item.state == OutboxState.ERROR) "再試行" else "すぐ試す")
             }
-            IconButton(onClick = onDelete) {
+            KakeiboIconButton(onClick = onDelete) {
                 Icon(
                     Icons.Filled.Delete,
                     contentDescription = "削除",

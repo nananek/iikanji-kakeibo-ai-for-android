@@ -23,10 +23,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,8 +45,10 @@ import work.chromoly.kakeibo.ai.core.AppSettings
 import work.chromoly.kakeibo.ai.ui.components.AlertCard
 import work.chromoly.kakeibo.ai.ui.components.AlertKind
 import work.chromoly.kakeibo.ai.ui.components.Badge
+import work.chromoly.kakeibo.ai.ui.components.KakeiboButton
 import work.chromoly.kakeibo.ai.ui.components.KakeiboCard
 import work.chromoly.kakeibo.ai.ui.components.KakeiboCardHeader
+import work.chromoly.kakeibo.ai.ui.components.KakeiboOutlinedButton
 import work.chromoly.kakeibo.ai.ui.components.MutedText
 import work.chromoly.kakeibo.ai.ui.theme.KakeiboColors
 
@@ -93,7 +93,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 MutedText("いいかんじ™家計簿の公開 URL。変更するとログインし直しになります。")
-                Button(
+                KakeiboButton(
                     onClick = { onSaveUrl(url) },
                     enabled = !busy && url.isNotBlank() && url.trim() != settings.serverUrl,
                     modifier = Modifier.fillMaxWidth(),
@@ -131,11 +131,11 @@ fun SettingsScreen(
                     }
                 }
                 if (loggedIn) {
-                    OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
+                    KakeiboOutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
                         Text("ログアウト", color = KakeiboColors.Danger)
                     }
                 } else {
-                    Button(
+                    KakeiboButton(
                         onClick = onLogin,
                         enabled = !busy && settings.serverUrl.isNotBlank(),
                         modifier = Modifier

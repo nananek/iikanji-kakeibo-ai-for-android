@@ -20,7 +20,6 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +32,7 @@ import work.chromoly.kakeibo.ai.ui.components.Badge
 import work.chromoly.kakeibo.ai.ui.components.EmptyState
 import work.chromoly.kakeibo.ai.ui.components.KakeiboCard
 import work.chromoly.kakeibo.ai.ui.components.KakeiboCardHeader
+import work.chromoly.kakeibo.ai.ui.components.KakeiboTextButton
 import work.chromoly.kakeibo.ai.ui.components.MutedText
 import work.chromoly.kakeibo.ai.ui.formatDateTime
 import work.chromoly.kakeibo.ai.ui.theme.KakeiboColors
@@ -68,7 +68,7 @@ fun ErrorsScreen(
                     color = KakeiboColors.Muted,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onClear, enabled = errors.isNotEmpty()) {
+                KakeiboTextButton(onClick = onClear, enabled = errors.isNotEmpty()) {
                     Text("履歴を消去")
                 }
             }
@@ -141,7 +141,7 @@ private fun ErrorCard(
             }
             if (item != null && !record.resolved) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { onRetry(item) }) {
+                    KakeiboTextButton(onClick = { onRetry(item) }) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("再試行")

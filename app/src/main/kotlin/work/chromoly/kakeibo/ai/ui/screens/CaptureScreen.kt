@@ -14,8 +14,6 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,9 +34,9 @@ import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -53,8 +51,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -62,6 +62,10 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import work.chromoly.kakeibo.ai.ui.ShutterController
+import work.chromoly.kakeibo.ai.ui.components.KakeiboButton
+import work.chromoly.kakeibo.ai.ui.components.KakeiboIconButton
+import work.chromoly.kakeibo.ai.ui.components.PressDefaults
+import work.chromoly.kakeibo.ai.ui.components.pressable
 import work.chromoly.kakeibo.ai.media.ImagePreparer
 import work.chromoly.kakeibo.ai.media.ReceiptAlbum
 import java.io.File
@@ -108,6 +112,8 @@ fun CaptureScreen(
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // プレビューの矩形 (上下のバーの間)。撮影画像のトリム比率に使う。
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
 
     val previewView = remember {
         PreviewView(context).apply {
@@ -162,7 +168,12 @@ fun CaptureScreen(
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                     scope.launch {
                         try {
-                            val prepared = ImagePreparer.fromFile(file.path)
+                            val prepared = ImagePreparer.fromFile(
+                                file.path,
+                                cropAspect = viewport
+                                    .takeIf { it.width > 0 && it.height > 0 }
+                                    ?.let { it.width.toFloat() / it.height.toFloat() },
+                            )
                             // 端末の「レシート」アルバムにも保存する
                             ReceiptAlbum.save(context, prepared.bytes)
                             onCaptured(prepared.bytes)
@@ -212,97 +223,122 @@ fun CaptureScreen(
     }
 
     Box(modifier.fillMaxSize().background(Color.Black)) {
-        if (hasPermission) {
-            AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-        } else {
-            Column(
-                modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("カメラへのアクセスが必要です", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "領収書を写してシャッターを押してください。",
-                    color = Color(0xFFCED4DA),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.height(16.dp))
-                androidx.compose.material3.Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                    Text("カメラを許可")
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .background(Color(0x66000000))
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = "閉じる", tint = Color.White)
-            }
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { flashOn = !flashOn }) {
-                Icon(
-                    if (flashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
-                    contentDescription = "フラッシュ",
-                    tint = Color.White,
-                )
-            }
-            IconButton(onClick = {
-                lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) {
-                    CameraSelector.LENS_FACING_FRONT
-                } else {
-                    CameraSelector.LENS_FACING_BACK
-                }
-            }) {
-                Icon(Icons.Filled.Cameraswitch, contentDescription = "カメラ切替", tint = Color.White)
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Color(0x99000000))
-                .padding(horizontal = 16.dp)
-                .padding(top = 14.dp, bottom = 32.dp),
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        galleryLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(Color(0x33FFFFFF)),
-                ) {
-                    Icon(Icons.Filled.PhotoLibrary, contentDescription = "アルバムから選ぶ", tint = Color.White)
+                KakeiboIconButton(onClick = onClose, contentColor = Color.White, scaleDown = PressDefaults.SCALE_STRONG) {
+                    Icon(Icons.Filled.Close, contentDescription = "閉じる", tint = Color.White)
                 }
                 Spacer(Modifier.weight(1f))
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(CircleShape)
-                        .border(4.dp, Color.White, CircleShape)
-                        .clickable(enabled = !working) { takePhoto() },
-                    contentAlignment = Alignment.Center,
+                KakeiboIconButton(
+                    onClick = { flashOn = !flashOn },
+                    contentColor = Color.White,
+                    scaleDown = PressDefaults.SCALE_STRONG,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(58.dp)
-                            .clip(CircleShape)
-                            .background(if (working) Color(0xFF6C757D) else Color.White)
+                    Icon(
+                        if (flashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                        contentDescription = "フラッシュ",
+                        tint = Color.White,
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.size(52.dp))
+                KakeiboIconButton(
+                    onClick = {
+                        lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) {
+                            CameraSelector.LENS_FACING_FRONT
+                        } else {
+                            CameraSelector.LENS_FACING_BACK
+                        }
+                    },
+                    contentColor = Color.White,
+                    scaleDown = PressDefaults.SCALE_STRONG,
+                ) {
+                    Icon(Icons.Filled.Cameraswitch, contentDescription = "カメラ切替", tint = Color.White)
+                }
+            }
+
+            // プレビューは上下のバーの「間」に置く。バーを重ねると、写真には
+            // 見えていなかった範囲が入って「思ってたのと違う構図」になる。
+            // 撮影画像もこの矩形の比率で中央トリムする (ImagePreparer.fromFile)。
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .onSizeChanged { viewport = it },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (hasPermission) {
+                    AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+                } else {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("カメラへのアクセスが必要です", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "領収書を写してシャッターを押してください。",
+                            color = Color(0xFFCED4DA),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        KakeiboButton(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                            Text("カメラを許可")
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black)
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 14.dp, bottom = 32.dp),
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    KakeiboIconButton(
+                        onClick = {
+                            galleryLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x33FFFFFF)),
+                        contentColor = Color.White,
+                        scaleDown = PressDefaults.SCALE_STRONG,
+                    ) {
+                        Icon(Icons.Filled.PhotoLibrary, contentDescription = "アルバムから選ぶ", tint = Color.White)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .size(76.dp)
+                            .clip(CircleShape)
+                            .border(4.dp, Color.White, CircleShape)
+                            .pressable(
+                                enabled = !working,
+                                scaleDown = PressDefaults.SCALE_STRONG,
+                                indication = ripple(color = Color.White),
+                            ) { takePhoto() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(58.dp)
+                                .clip(CircleShape)
+                                .background(if (working) Color(0xFF6C757D) else Color.White)
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.size(52.dp))
+                }
             }
         }
 

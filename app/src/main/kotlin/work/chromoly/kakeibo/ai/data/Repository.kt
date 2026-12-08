@@ -2,14 +2,18 @@ package work.chromoly.kakeibo.ai.data
 
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import work.chromoly.kakeibo.ai.BuildConfig
 import work.chromoly.kakeibo.ai.core.AccountItem
 import work.chromoly.kakeibo.ai.core.ApiException
@@ -32,12 +36,18 @@ import work.chromoly.kakeibo.ai.core.SettingsStore
 import work.chromoly.kakeibo.ai.core.SyncEngine
 import work.chromoly.kakeibo.ai.core.TokenProvider
 import work.chromoly.kakeibo.ai.core.TokenStore
+import work.chromoly.kakeibo.ai.core.awaitReachable
 import work.chromoly.kakeibo.ai.core.failureMessage
 import work.chromoly.kakeibo.ai.core.normalizeServerUrl
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+private const val PROBE_TIMEOUT_MS = 3_000L
+private const val SERVER_WAIT_MS = 10_000L
+private const val SERVER_PROBE_INTERVAL_MS = 1_000L
 
 enum class SyncOutcome { DONE, RETRY }
 
@@ -111,7 +121,33 @@ class Repository(
     private val initMutex = Mutex()
     private var initialized = false
 
+    /** 送信の同時実行よけ (Worker と「今すぐ送信」の二重起動を防ぐ)。 */
+    private val syncMutex = Mutex()
+
+    /** 疎通確認は短いタイムアウトで行う (本送信の 180 秒の設定を引き継がない)。 */
+    private val probeHttp: OkHttpClient by lazy {
+        http.newBuilder()
+            .callTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
     fun today(): String = todayIso()
+
+    init {
+        // Wi-Fi が上がったら送信を蹴る。WorkManager の UNMETERED 制約は VPN
+        // (Tailscale) が既定になると満たされないことがあるため、こちらからも
+        // 合図を出す (F-Droid も Wi-Fi の状態変化で更新を蹴っている)。
+        // 実際に送れるかは runSync の疎通確認が決めるので、早すぎる合図でも害はない。
+        scope.launch {
+            connectivity.flow.drop(1).collect { status ->
+                if (status != NetStatus.WIFI) return@collect
+                if (!_loggedIn.value || outbox.items.value.isEmpty()) return@collect
+                scheduler.schedule(settings.settings.value.wifiOnly)
+            }
+        }
+    }
 
     // ------------------------------------------------------------ 起動
 
@@ -316,8 +352,15 @@ class Repository(
     }
 
     fun sendNow() {
-        scheduler.sendNow()
-        toast("送信を開始します。")
+        if (_syncing.value) {
+            toast("いま送信中です。")
+            return
+        }
+        scope.launch {
+            // 実行中の仕事があれば差し替えない (二重送信を避ける)。
+            val started = scheduler.sendNow()
+            toast(if (started) "送信を開始します。" else "いま送信中です。")
+        }
     }
 
     fun clearErrorHistory() {
@@ -496,8 +539,14 @@ class Repository(
             )
             return SyncOutcome.DONE
         }
+        // 同時に 2 本走らせない。走っている最中に「今すぐ送信」や撮影でもう 1 本
+        // 積まれても、同じ未送信を 2 回登録しないよう後発は素通りさせる。
+        if (!syncMutex.tryLock()) return SyncOutcome.RETRY
         _syncing.value = true
         return try {
+            // Wi-Fi が上がった直後は Tailscale のトンネルがまだ張れていない。
+            // ここで送ると通信エラーだけが履歴に積まれるので、疎通してから流す。
+            if (!awaitServerReachable()) return SyncOutcome.RETRY
             val report = SyncEngine(outbox, drafts, api(), nowIso, { UUID.randomUUID().toString() }).run()
             if (report.didSomething) {
                 refreshDrafts(silent = true)
@@ -508,6 +557,9 @@ class Repository(
             }
             val waiting = outbox.items.value.any { it.state != OutboxState.ERROR && it.lastError != null }
             if (waiting) SyncOutcome.RETRY else SyncOutcome.DONE
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // 制約を失って WorkManager が止めた場合。RETRY に化けさせない。
+            throw e
         } catch (e: NotLoggedInException) {
             _loggedIn.value = false
             outbox.addError(
@@ -521,10 +573,35 @@ class Repository(
             SyncOutcome.RETRY
         } finally {
             _syncing.value = false
+            syncMutex.unlock()
         }
     }
 
     // ------------------------------------------------------------ 内部
+
+    /**
+     * サーバーに届くまで少し粘る。Wi-Fi がつながった直後は Tailscale の
+     * トンネルが張られておらず、送信すると「通信エラー」だけが履歴に積まれる。
+     * 届かなければ何も記録せず、WorkManager のバックオフで次の機会に回す。
+     */
+    private suspend fun awaitServerReachable(): Boolean {
+        val base = normalizeServerUrl(settings.settings.value.serverUrl)
+            ?: throw NotLoggedInException("サーバー URL が未設定です。")
+        return awaitReachable(
+            timeoutMillis = SERVER_WAIT_MS,
+            intervalMillis = SERVER_PROBE_INTERVAL_MS,
+            nowMillis = nowMillis,
+            probe = { probeServer(base) },
+        )
+    }
+
+    /** HTTP 応答が返れば到達可能とみなす (HEAD なので中身は見ない)。 */
+    private suspend fun probeServer(base: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            probeHttp.newCall(Request.Builder().url(base).head().build()).execute().use { }
+            true
+        }.getOrDefault(false)
+    }
 
     private fun api(): KakeiboApi {
         val current = settings.settings.value

@@ -43,7 +43,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -70,6 +69,7 @@ import work.chromoly.kakeibo.ai.data.AppAction
 import work.chromoly.kakeibo.ai.data.NetStatus
 import work.chromoly.kakeibo.ai.data.Repository
 import work.chromoly.kakeibo.ai.media.ImagePreparer
+import work.chromoly.kakeibo.ai.ui.components.KakeiboIconButton
 import work.chromoly.kakeibo.ai.ui.screens.CaptureScreen
 import work.chromoly.kakeibo.ai.ui.screens.ConfirmCaptureScreen
 import work.chromoly.kakeibo.ai.ui.screens.DraftEditScreen
@@ -91,7 +91,10 @@ enum class Tab(val label: String, val icon: ImageVector) {
 sealed interface Route {
     data object Tabs : Route
     data object Capture : Route
-    data object Confirm : Route
+
+    /** [fromCamera] = 撮影から来たのか、アルバムから選んだのか (撮り直す導線が変わる)。 */
+    data class Confirm(val fromCamera: Boolean) : Route
+
     data class Edit(val draftId: Long) : Route
     data object Settings : Route
 }
@@ -155,7 +158,7 @@ fun KakeiboRoot(repository: Repository) {
             try {
                 val prepared = ImagePreparer.fromUri(context, uri)
                 pendingCapture = prepared.bytes
-                route = Route.Confirm
+                route = Route.Confirm(fromCamera = false)
             } catch (t: Throwable) {
                 snackbar.showSnackbar("画像を読み込めませんでした: ${t.message}")
             } finally {
@@ -191,7 +194,7 @@ fun KakeiboRoot(repository: Repository) {
         CaptureScreen(
             onCaptured = { bytes ->
                 pendingCapture = bytes
-                route = Route.Confirm
+                route = Route.Confirm(fromCamera = true)
             },
             onClose = { route = Route.Tabs },
         )
@@ -211,7 +214,7 @@ fun KakeiboRoot(repository: Repository) {
             Tab.Errors -> "送信エラー"
         }
         Route.Settings -> "設定"
-        Route.Confirm -> "確認"
+        is Route.Confirm -> "確認"
         is Route.Edit -> "仕訳の確認・修正"
         Route.Capture -> ""
     }
@@ -236,14 +239,14 @@ fun KakeiboRoot(repository: Repository) {
                 },
                 navigationIcon = {
                     if (route != Route.Tabs) {
-                        androidx.compose.material3.IconButton(onClick = { route = Route.Tabs }) {
+                        KakeiboIconButton(onClick = { route = Route.Tabs }, contentColor = Color.White) {
                             Icon(Icons.Filled.ArrowBack, contentDescription = "戻る", tint = Color.White)
                         }
                     }
                 },
                 actions = {
                     if (route is Route.Tabs) {
-                        androidx.compose.material3.IconButton(onClick = { route = Route.Settings }) {
+                        KakeiboIconButton(onClick = { route = Route.Settings }, contentColor = Color.White) {
                             Icon(Icons.Filled.Settings, contentDescription = "設定", tint = Color.White)
                         }
                     }
@@ -396,18 +399,35 @@ fun KakeiboRoot(repository: Repository) {
                 }
             }
 
-            Route.Confirm -> {
+            is Route.Confirm -> {
                 val image = pendingCapture
                 if (image != null) {
                     ConfirmCaptureScreen(
                         image = image,
+                        fromCamera = current.fromCamera,
                         busy = false,
                         onSend = { comment ->
-                            scope.launch {
+                            try {
                                 repository.enqueueCapture(image, "image/jpeg", comment)
                                 pendingCapture = null
                                 route = Route.Tabs
                                 tab = Tab.Outbox
+                                true
+                            } catch (t: Exception) {
+                                snackbar.showSnackbar("送信キューに積めませんでした: ${t.message}")
+                                false
+                            }
+                        },
+                        onRetake = {
+                            if (current.fromCamera) {
+                                // 撮り直す: いまの写真を捨ててカメラに戻る
+                                pendingCapture = null
+                                route = Route.Capture
+                            } else {
+                                // 選び直す: フォトピッカーをもう一度開く
+                                galleryLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
                             }
                         },
                         contentPadding = innerPadding,

@@ -46,9 +46,10 @@ class SyncEngine(
                 suggestions = result.suggestions,
             )
             drafts.put(draft)
-            drafts.putImage(draft.id, bytes)
-            // 解析が済んだらサーバー側の下書きが正になる。端末の画像は drafts 側に残す。
+            // 先にキューから消す。ここで中断されると同じ画像を解析し直して
+            // 下書きが 2 つできるため、サーバーが受け付けた直後に消す。
             outbox.remove(item.id)
+            drafts.putImage(draft.id, bytes)
             outbox.resolveErrors(item.id)
             report.analyzed++
         } catch (t: Throwable) {
@@ -64,8 +65,10 @@ class SyncEngine(
         }
         try {
             api.createJournal(payload)
-            payload.draftId?.let { drafts.remove(it) }
+            // 登録が通ったら、まずキューから消す。ここで中断されても
+            // 同じ仕訳をもう一度送らない (二重登録しない)。
             outbox.remove(item.id)
+            payload.draftId?.let { drafts.remove(it) }
             outbox.resolveErrors(item.id)
             report.submitted++
         } catch (t: Throwable) {

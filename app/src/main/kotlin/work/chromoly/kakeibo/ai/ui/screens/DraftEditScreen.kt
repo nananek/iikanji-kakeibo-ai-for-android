@@ -4,6 +4,7 @@ import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,18 +30,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,9 +69,15 @@ import work.chromoly.kakeibo.ai.ui.components.AlertCard
 import work.chromoly.kakeibo.ai.ui.components.AlertKind
 import work.chromoly.kakeibo.ai.ui.components.Badge
 import work.chromoly.kakeibo.ai.ui.components.ByteThumbnail
+import work.chromoly.kakeibo.ai.ui.components.KakeiboButton
 import work.chromoly.kakeibo.ai.ui.components.KakeiboCard
 import work.chromoly.kakeibo.ai.ui.components.KakeiboCardHeader
+import work.chromoly.kakeibo.ai.ui.components.KakeiboIconButton
+import work.chromoly.kakeibo.ai.ui.components.KakeiboOutlinedButton
+import work.chromoly.kakeibo.ai.ui.components.KakeiboTextButton
 import work.chromoly.kakeibo.ai.ui.components.MutedText
+import work.chromoly.kakeibo.ai.ui.components.PressDefaults
+import work.chromoly.kakeibo.ai.ui.components.pressable
 import work.chromoly.kakeibo.ai.ui.formatDate
 import work.chromoly.kakeibo.ai.ui.theme.KakeiboColors
 import java.time.LocalDate
@@ -215,7 +217,7 @@ fun DraftEditScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(6.dp))
                                 .border(1.dp, KakeiboColors.Border, RoundedCornerShape(6.dp))
-                                .clickable {
+                                .pressable(scaleDown = 0.98f) {
                                     val base = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
                                     DatePickerDialog(
                                         context,
@@ -267,7 +269,7 @@ fun DraftEditScreen(
                             onRemove = { lines.removeAt(index) },
                         )
                     }
-                    OutlinedButton(
+                    KakeiboOutlinedButton(
                         onClick = {
                             lines.add(
                                 LineState(
@@ -326,12 +328,13 @@ fun DraftEditScreen(
             shadowElevation = 8.dp,
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Button(
+                KakeiboButton(
                     onClick = { onSubmit(form) },
                     enabled = errors.isEmpty() && !busy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
+                    scaleDown = PressDefaults.SCALE_LARGE,
                 ) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -342,7 +345,7 @@ fun DraftEditScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(onClick = { confirmDelete = true }) {
+                    KakeiboTextButton(onClick = { confirmDelete = true }) {
                         Text("削除", color = KakeiboColors.Danger)
                     }
                 }
@@ -392,11 +395,15 @@ fun DraftEditScreen(
                     bytes = image,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(420.dp),
+                        .height(420.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { viewingImage = false },
                     contentScale = ContentScale.Fit,
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    IconButton(onClick = { viewingImage = false }) {
+                    KakeiboIconButton(onClick = { viewingImage = false }, contentColor = Color.White) {
                         Icon(Icons.Filled.Close, contentDescription = "閉じる", tint = Color.White)
                     }
                 }
@@ -410,13 +417,13 @@ fun DraftEditScreen(
             title = { Text("下書きを削除しますか？") },
             text = { Text("証憑画像と AI の仕訳案がサーバーからも消えます。") },
             confirmButton = {
-                TextButton(onClick = {
+                KakeiboTextButton(onClick = {
                     confirmDelete = false
                     onDelete()
                 }) { Text("削除", color = KakeiboColors.Danger) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("キャンセル") }
+                KakeiboTextButton(onClick = { confirmDelete = false }) { Text("キャンセル") }
             },
         )
     }
@@ -438,7 +445,7 @@ private fun LineEditor(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(
+            KakeiboOutlinedButton(
                 onClick = onPickAccount,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -453,7 +460,7 @@ private fun LineEditor(
                 Text(line.code, style = MaterialTheme.typography.labelSmall, color = KakeiboColors.Muted)
             }
             if (canRemove) {
-                IconButton(onClick = onRemove) {
+                KakeiboIconButton(onClick = onRemove) {
                     Icon(
                         Icons.Filled.Delete,
                         contentDescription = "行を削除",
@@ -492,7 +499,7 @@ private fun SideButton(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .background(if (selected) KakeiboColors.PrimarySoft else Color.Transparent)
-            .clickable(onClick = onClick)
+            .pressable(scaleDown = 0.93f, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         Text(

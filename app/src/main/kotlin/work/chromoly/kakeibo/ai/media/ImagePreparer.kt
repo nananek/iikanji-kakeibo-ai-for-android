@@ -50,7 +50,7 @@ object ImagePreparer {
         finish(bitmap, rotation)
     }
 
-    suspend fun fromFile(path: String): Prepared = withContext(Dispatchers.IO) {
+    suspend fun fromFile(path: String, cropAspect: Float? = null): Prepared = withContext(Dispatchers.IO) {
         val file = File(path)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
@@ -61,7 +61,7 @@ object ImagePreparer {
         val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
             ?: throw IllegalStateException("画像を読み込めませんでした。")
         val rotation = runCatching { rotationOf(ExifInterface(file)) }.getOrDefault(0)
-        finish(bitmap, rotation)
+        finish(bitmap, rotation, cropAspect)
     }
 
     /** フレームワークの ExifInterface で向きを読む (AndroidX 版は使わない)。 */
@@ -73,7 +73,7 @@ object ImagePreparer {
             else -> 0
         }
 
-    fun finish(source: Bitmap, rotationDegrees: Int): Prepared {
+    fun finish(source: Bitmap, rotationDegrees: Int, cropAspect: Float? = null): Prepared {
         require(source.width > 0 && source.height > 0) { "空の画像です。" }
         val matrix = Matrix()
         if (rotationDegrees != 0) matrix.postRotate(rotationDegrees.toFloat())
@@ -81,17 +81,42 @@ object ImagePreparer {
         val scale = MAX_DIMENSION.toFloat() / maxOf(source.width, source.height)
         if (scale < 1f) matrix.postScale(scale, scale)
 
-        val bitmap = if (matrix.isIdentity) {
+        val oriented = if (matrix.isIdentity) {
             source
         } else {
             Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
         }
+        // 撮影画面のプレビューに見えている範囲だけを残す (下に隠れていた部分を落とす)。
+        val bitmap = cropAspect?.let { centerCrop(oriented, it) } ?: oriented
 
         val out = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
-        if (bitmap !== source) bitmap.recycle()
+        if (bitmap !== oriented) bitmap.recycle()
+        if (oriented !== source) oriented.recycle()
         source.recycle()
         return Prepared(out.toByteArray())
+    }
+
+    /**
+     * 中央を [aspect] (幅 ÷ 高さ) に切り出す。
+     *
+     * 撮影画面のプレビューは PreviewView が画面いっぱいに広がるので、撮れた写真には
+     * プレビューでは見えていなかった外周が入る。そのままだと「思ってた構図より
+     * 余白が多い写真」になり、撮り直しになる。見えていた矩形と同じ比率に切る。
+     */
+    private fun centerCrop(source: Bitmap, aspect: Float): Bitmap {
+        if (aspect <= 0f) return source
+        val width = source.width
+        val height = source.height
+        val current = width.toFloat() / height
+        if (kotlin.math.abs(current - aspect) < 0.01f) return source
+        return if (current > aspect) {
+            val target = (height * aspect).toInt().coerceAtLeast(1)
+            Bitmap.createBitmap(source, (width - target) / 2, 0, target, height)
+        } else {
+            val target = (width / aspect).toInt().coerceAtLeast(1)
+            Bitmap.createBitmap(source, 0, (height - target) / 2, width, target)
+        }
     }
 }
 

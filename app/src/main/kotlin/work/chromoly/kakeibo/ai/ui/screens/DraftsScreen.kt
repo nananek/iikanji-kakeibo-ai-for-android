@@ -22,15 +22,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Receipt
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,8 +46,12 @@ import work.chromoly.kakeibo.ai.ui.components.Amount
 import work.chromoly.kakeibo.ai.ui.components.Badge
 import work.chromoly.kakeibo.ai.ui.components.ByteThumbnail
 import work.chromoly.kakeibo.ai.ui.components.EmptyState
+import work.chromoly.kakeibo.ai.ui.components.KakeiboButton
 import work.chromoly.kakeibo.ai.ui.components.KakeiboCard
 import work.chromoly.kakeibo.ai.ui.components.KakeiboCardHeader
+import work.chromoly.kakeibo.ai.ui.components.KakeiboIconButton
+import work.chromoly.kakeibo.ai.ui.components.KakeiboOutlinedButton
+import work.chromoly.kakeibo.ai.ui.components.KakeiboTextButton
 import work.chromoly.kakeibo.ai.ui.components.MutedText
 import work.chromoly.kakeibo.ai.ui.formatDateTime
 import work.chromoly.kakeibo.ai.ui.theme.KakeiboColors
@@ -98,7 +98,7 @@ fun DraftsScreen(
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
                 }
-                TextButton(onClick = onRefresh) {
+                KakeiboTextButton(onClick = onRefresh) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("再読み込み")
@@ -227,7 +227,7 @@ private fun DraftCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(
+            KakeiboButton(
                 onClick = onQuickAccept,
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(containerColor = KakeiboColors.Success),
@@ -235,7 +235,7 @@ private fun DraftCard(
             ) {
                 Text("案1で登録")
             }
-            OutlinedButton(
+            KakeiboOutlinedButton(
                 onClick = onEdit,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             ) {
@@ -243,7 +243,7 @@ private fun DraftCard(
                 Spacer(Modifier.width(4.dp))
                 Text("編集")
             }
-            IconButton(onClick = onDelete) {
+            KakeiboIconButton(onClick = onDelete) {
                 Icon(
                     Icons.Filled.Delete,
                     contentDescription = "下書きを削除",

@@ -20,10 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.outlined.Receipt
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,6 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import work.chromoly.kakeibo.ai.ui.components.KakeiboButton
+import work.chromoly.kakeibo.ai.ui.components.KakeiboOutlinedButton
+import work.chromoly.kakeibo.ai.ui.components.PressDefaults
 import work.chromoly.kakeibo.ai.ui.theme.KakeiboColors
 
 /**
@@ -78,24 +79,26 @@ fun StartScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        Button(
+        KakeiboButton(
             onClick = onCapture,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(88.dp),
             shape = RoundedCornerShape(8.dp),
+            scaleDown = PressDefaults.SCALE_LARGE,
         ) {
             Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(32.dp))
             Spacer(Modifier.width(12.dp))
             Text("撮影する", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
 
-        OutlinedButton(
+        KakeiboOutlinedButton(
             onClick = onPickFromGallery,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(72.dp),
             shape = RoundedCornerShape(8.dp),
+            scaleDown = PressDefaults.SCALE_LARGE,
         ) {
             Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(10.dp))
