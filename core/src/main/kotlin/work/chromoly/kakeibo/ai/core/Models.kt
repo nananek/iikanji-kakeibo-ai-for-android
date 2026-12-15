@@ -121,6 +121,12 @@ data class JournalPayload(
     @SerialName("draft_id") val draftId: Long? = null,
 )
 
+/**
+ * 仕訳登録の Idempotency-Key。同じ下書きなら再送でも同じ値にして、
+ * サーバー側で二重登録を畳んでもらう。
+ */
+fun journalIdempotencyKey(draftId: Long): String = "draft-$draftId"
+
 @Serializable
 data class CreatedJournal(
     val id: Long = 0,

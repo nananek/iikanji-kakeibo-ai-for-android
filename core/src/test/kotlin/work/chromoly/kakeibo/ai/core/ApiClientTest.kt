@@ -34,28 +34,81 @@ class ApiClientTest {
         KakeiboApiClient(base, tokens, http)
 
     @Test
-    fun `analyze posts the image as multipart with a bearer token`() = runBlocking<Unit> {
+    fun `analyze streams sse events and sends the idempotency key`() = runBlocking<Unit> {
+        val sse = listOf(
+            """{"stage":"accepted"}""",
+            """{"stage":"thinking","detail":"解析中"}""",
+            """{"stage":"done","ok":true,"draft_id":12,"suggestions":[{"title":"店","description":"","date":"2026-04-01","entry_description":"文房具","lines":[{"account_code":"6110","account_name":"消耗品費","debit_amount":1200,"credit_amount":0},{"account_code":"1010","account_name":"現金","debit_amount":0,"credit_amount":1200}]}]}""",
+        ).joinToString("") { "data: $it\n\n" }
         server.enqueue(
-            MockResponse().setResponseCode(201).setBody(
-                """{"ok":true,"draft_id":12,"suggestions":[{"title":"店","description":"",
-                   "date":"2026-04-01","entry_description":"文房具","lines":[
-                   {"account_code":"6110","account_name":"消耗品費","debit_amount":1200,"credit_amount":0},
-                   {"account_code":"1010","account_name":"現金","debit_amount":0,"credit_amount":1200}]}]}"""
-            )
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(": keep-alive\n\n$sse")
         )
-        val result = api().analyze(byteArrayOf(1, 2, 3), "image/jpeg", "会社の備品")
+        val result = api().analyze(byteArrayOf(1, 2, 3), "image/jpeg", "会社の備品", "capture-1")
 
         assertEquals(12L, result.draftId)
         assertEquals(1, result.suggestions.size)
         assertEquals(1200L, result.suggestions[0].amount)
 
         val request = server.takeRequest()
-        assertEquals("/api/v1/ai/analyze", request.path)
+        assertEquals("/api/v1/ai/analyze/stream", request.path)
         assertEquals("Bearer access-0", request.getHeader("Authorization"))
+        assertEquals("capture-1", request.getHeader("Idempotency-Key"))
+        assertEquals("text/event-stream", request.getHeader("Accept"))
         assertTrue(request.getHeader("Content-Type")!!.startsWith("multipart/form-data"))
         val body = request.body.readUtf8()
         assertTrue(body.contains("会社の備品"))
         assertTrue(body.contains("filename=\"receipt.jpg\""))
+    }
+
+    @Test
+    fun `analyze throws a permanent error from an sse error event`() = runBlocking<Unit> {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody("data: {\"stage\":\"accepted\"}\n\ndata: {\"stage\":\"error\",\"detail\":\"AI API設定が未登録です。\",\"status\":400}\n\n")
+        )
+        try {
+            api().analyze(byteArrayOf(1), "image/jpeg", "", "capture-2")
+            fail("expected ApiException")
+        } catch (e: ApiException) {
+            assertEquals(400, e.status)
+            assertFalse(e.transient)
+            assertTrue(e.message!!.contains("AI API設定"))
+        }
+    }
+
+    @Test
+    fun `analyze treats a stream cut before done as transient`() = runBlocking<Unit> {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody("data: {\"stage\":\"accepted\"}\n\n")
+        )
+        try {
+            api().analyze(byteArrayOf(1), "image/jpeg", "", "capture-3")
+            fail("expected ApiException")
+        } catch (e: ApiException) {
+            assertTrue(e.transient)
+        }
+    }
+
+    @Test
+    fun `a 401 on the stream refreshes the token once and replays`() = runBlocking<Unit> {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"切れました"}"""))
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody("data: {\"stage\":\"done\",\"ok\":true,\"draft_id\":5,\"suggestions\":[]}\n\n")
+        )
+        val result = api().analyze(byteArrayOf(1), "image/jpeg", "", "capture-4")
+        assertEquals(5L, result.draftId)
+        assertEquals(2, tokens.calls)
+        server.takeRequest()
+        val replayed = server.takeRequest()
+        assertEquals("Bearer access-1", replayed.getHeader("Authorization"))
+        assertEquals("capture-4", replayed.getHeader("Idempotency-Key"))
     }
 
     @Test
@@ -104,12 +157,14 @@ class ApiClientTest {
                     JournalLine("1010", credit = 500),
                 ),
                 draftId = 5,
-            )
+            ),
+            idempotencyKey = "draft-5",
         )
         assertEquals(91, created.entryNumber)
 
         val request = server.takeRequest()
         assertEquals("/api/v1/journals", request.path)
+        assertEquals("draft-5", request.getHeader("Idempotency-Key"))
         val body = request.body.readUtf8()
         assertTrue(body.contains("\"draft_id\":5"))
         assertTrue(body.contains("\"source\":\"ai_receipt\""))

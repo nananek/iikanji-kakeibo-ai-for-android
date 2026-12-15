@@ -53,7 +53,7 @@ https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo?fingerprint=70CA83
 
 | 状態 | 意味 | 次に起きること |
 |---|---|---|
-| 解析待ち | 撮影済み・アップロード前 | Wi-Fi 接続で `POST /api/v1/ai/analyze` |
+| 解析待ち | 撮影済み・アップロード前 | Wi-Fi 接続で `POST /api/v1/ai/analyze/stream` |
 | 登録待ち | 内容確定・仕訳登録前 | Wi-Fi 接続で `POST /api/v1/journals` |
 | 失敗 | 4xx など、待っても直らない | エラー履歴から再試行（内容を直す） |
 
@@ -63,6 +63,12 @@ https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo?fingerprint=70CA83
 - 送信の前にサーバーへの疎通を確かめます。Wi-Fi が上がった直後は Tailscale の
   トンネルがまだ張れていないことがあり、そのまま送ると通信エラーだけが履歴に残るためです。
   届かなければ何も記録せず、少し置いて再試行します
+- 解析はアップロードから下書き作成まで 1 本の SSE 接続で行います
+  （`POST /api/v1/ai/analyze/stream`）。解析中もサーバーが keep-alive と進捗を
+  返し続けるので、途中でリクエストを打ち直しません
+- 再送が起きても二重にならないよう、解析には未送信アイテムの ID、仕訳登録には
+  下書き ID から決まる `Idempotency-Key` を付けます（サーバー側で同じ下書き・
+  同じ仕訳に畳まれる）
 - 通信断・5xx は状態を変えず再試行、4xx は「失敗」として履歴に残します
 - 解析が済むと未送信から消え、画像は端末の下書きキャッシュに移ります
 
@@ -73,7 +79,7 @@ JDK 17 と Android SDK（platform 37 / build-tools 37）が要ります。
 ```sh
 export JAVA_HOME=$HOME/android-sdk/jdk
 export ANDROID_HOME=$HOME/android-sdk
-./gradlew :core:test :app:testDebugUnitTest     # JVM テスト 45 件
+./gradlew :core:test :app:testDebugUnitTest     # JVM テスト 51 件
 ./gradlew :app:assembleRelease                  # 署名は ~/.config/kakeibo-ai/keystore.properties
 ```
 
@@ -85,8 +91,11 @@ export ANDROID_HOME=$HOME/android-sdk
 
 ## サーバー側に必要なもの
 
-このアプリは いいかんじ™家計簿 **v4.5.0 以降** の次の API を使います。
+このアプリは いいかんじ™家計簿 **v4.6.0 以降** の次の API を使います。
 
+- `POST /api/v1/ai/analyze/stream` — アップロードから下書きまで 1 接続の SSE 解析
+  （`Idempotency-Key` で再送を同じ下書きに畳む）
+- `POST /api/v1/journals` — 仕訳登録（`Idempotency-Key` で再送を同じ仕訳に畳む）
 - `GET /api/v1/accounts` — 下書き編集の科目選択
 - `GET /api/v1/ai/drafts/<id>/image` — 下書き画像（Web で作った下書きも表示）
 - `POST /oauth/register` の `redirect_uris` に `work.chromoly.kakeibo.ai:/oauth2redirect`

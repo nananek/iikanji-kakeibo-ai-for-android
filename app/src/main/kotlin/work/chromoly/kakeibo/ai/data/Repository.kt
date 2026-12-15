@@ -24,6 +24,7 @@ import work.chromoly.kakeibo.ai.core.ErrorKind
 import work.chromoly.kakeibo.ai.core.ErrorRecord
 import work.chromoly.kakeibo.ai.core.JournalForm
 import work.chromoly.kakeibo.ai.core.KakeiboApi
+import work.chromoly.kakeibo.ai.core.journalIdempotencyKey
 import work.chromoly.kakeibo.ai.core.KakeiboApiClient
 import work.chromoly.kakeibo.ai.core.NotLoggedInException
 import work.chromoly.kakeibo.ai.core.OAuthClient
@@ -470,7 +471,7 @@ class Repository(
         }
         _busy.value = true
         return try {
-            api().createJournal(form.toPayload(draft.id))
+            api().createJournal(form.toPayload(draft.id), journalIdempotencyKey(draft.id))
             drafts.remove(draft.id)
             toast("仕訳を登録しました。")
             refreshInBackground()

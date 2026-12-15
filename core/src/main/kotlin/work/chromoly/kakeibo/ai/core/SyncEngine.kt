@@ -1,5 +1,6 @@
 package work.chromoly.kakeibo.ai.core
 
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.util.UUID
 
@@ -36,7 +37,9 @@ class SyncEngine(
             return
         }
         try {
-            val result = api.analyze(bytes, item.mime, item.comment)
+            // 同じ撮影を再送してもサーバー側で同じ下書きに畳まれるよう、
+            // 未送信アイテムの id をそのまま Idempotency-Key にする。
+            val result = api.analyze(bytes, item.mime, item.comment, item.id)
             val draft = Draft(
                 id = result.draftId,
                 status = "analyzed",
@@ -52,6 +55,8 @@ class SyncEngine(
             drafts.putImage(draft.id, bytes)
             outbox.resolveErrors(item.id)
             report.analyzed++
+        } catch (t: CancellationException) {
+            throw t
         } catch (t: Throwable) {
             fail(item, ErrorKind.ANALYZE, t, report)
         }
@@ -64,13 +69,18 @@ class SyncEngine(
             return
         }
         try {
-            api.createJournal(payload)
+            // 下書き ID から決まるキーを使う。応答が失われて再送しても
+            // サーバーが既存の仕訳を返す (二重登録しない)。
+            val key = payload.draftId?.let { journalIdempotencyKey(it) } ?: item.id
+            api.createJournal(payload, key)
             // 登録が通ったら、まずキューから消す。ここで中断されても
             // 同じ仕訳をもう一度送らない (二重登録しない)。
             outbox.remove(item.id)
             payload.draftId?.let { drafts.remove(it) }
             outbox.resolveErrors(item.id)
             report.submitted++
+        } catch (t: CancellationException) {
+            throw t
         } catch (t: Throwable) {
             fail(item, ErrorKind.SUBMIT, t, report)
         }

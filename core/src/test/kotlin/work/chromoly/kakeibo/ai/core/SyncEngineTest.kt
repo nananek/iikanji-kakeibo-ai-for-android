@@ -107,9 +107,17 @@ class FakeApi : KakeiboApi {
     var submitCalls = 0
     var nextDraftId = 100L
     var lastPayload: JournalPayload? = null
+    var analyzeKeys = mutableListOf<String>()
+    var submitKeys = mutableListOf<String>()
 
-    override suspend fun analyze(image: ByteArray, mime: String, comment: String): AnalyzeResult {
+    override suspend fun analyze(
+        image: ByteArray,
+        mime: String,
+        comment: String,
+        idempotencyKey: String,
+    ): AnalyzeResult {
         analyzeCalls += 1
+        analyzeKeys += idempotencyKey
         analyzeError?.let { throw it }
         return AnalyzeResult(nextDraftId++, listOf(SAMPLE_SUGGESTION))
     }
@@ -118,8 +126,12 @@ class FakeApi : KakeiboApi {
     override suspend fun getDraft(id: Long): Draft = Draft(id = id)
     override suspend fun deleteDraft(id: Long) = Unit
 
-    override suspend fun createJournal(payload: JournalPayload): CreatedJournal {
+    override suspend fun createJournal(
+        payload: JournalPayload,
+        idempotencyKey: String,
+    ): CreatedJournal {
         submitCalls += 1
+        submitKeys += idempotencyKey
         lastPayload = payload
         submitError?.let { throw it }
         return CreatedJournal(id = 1, entryNumber = 1)
@@ -148,6 +160,7 @@ class SyncEngineTest {
         assertEquals(1, drafts.drafts.value.size)
         assertEquals(100L, drafts.drafts.value[0].id)
         assertNotNull(drafts.image(100L))
+        assertEquals(listOf("item-1"), api.analyzeKeys)
     }
 
     @Test
@@ -206,6 +219,7 @@ class SyncEngineTest {
         assertTrue(outbox.items.value.isEmpty())
         assertTrue(drafts.drafts.value.isEmpty())
         assertEquals(55L, api.lastPayload?.draftId)
+        assertEquals(listOf("draft-55"), api.submitKeys)
     }
 
     @Test
