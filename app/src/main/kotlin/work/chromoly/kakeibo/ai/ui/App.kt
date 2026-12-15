@@ -78,7 +78,6 @@ import work.chromoly.kakeibo.ai.ui.screens.ErrorsScreen
 import work.chromoly.kakeibo.ai.ui.screens.OutboxScreen
 import work.chromoly.kakeibo.ai.ui.screens.SettingsScreen
 import work.chromoly.kakeibo.ai.ui.screens.StartScreen
-import work.chromoly.kakeibo.ai.widget.CaptureWidgetProvider
 import work.chromoly.kakeibo.ai.ui.theme.KakeiboColors
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -176,10 +175,6 @@ fun KakeiboRoot(repository: Repository) {
                 )
             }
         }
-    }
-
-    LaunchedEffect(items.size) {
-        CaptureWidgetProvider.refresh(context, items.size)
     }
 
     LaunchedEffect(tab, loggedIn) {

@@ -8,6 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import work.chromoly.kakeibo.ai.KakeiboApp
 import work.chromoly.kakeibo.ai.R
 import work.chromoly.kakeibo.ai.ui.MainActivity
 
@@ -18,7 +22,21 @@ import work.chromoly.kakeibo.ai.ui.MainActivity
 class CaptureWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        ids.forEach { id -> manager.updateAppWidget(id, build(context)) }
+        // アプリの画面を開いていなくても、未送信キューの実体を読み直してから描く。
+        // SharedPreferences の値だけで描くと、ホーム画面に置いた直後や
+        // 再起動後、バックグラウンド送信の直後に古い件数のまま残る。
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val repository = (context.applicationContext as KakeiboApp).container.repository
+                repository.syncWidget()
+            } catch (_: Throwable) {
+                // 読み込めないときは保存済みの件数で描く。
+                ids.forEach { id -> manager.updateAppWidget(id, build(context)) }
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 
     companion object {
@@ -40,7 +58,7 @@ class CaptureWidgetProvider : AppWidgetProvider() {
             return views
         }
 
-        /** 未送信件数が変わったらアプリから呼ぶ。 */
+        /** 未送信件数を保存し、置かれているウィジェットをまとめて更新する。 */
         fun refresh(context: Context, unsent: Int) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putInt(KEY_COUNT, unsent).apply()

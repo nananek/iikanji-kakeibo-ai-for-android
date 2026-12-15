@@ -40,6 +40,7 @@ import work.chromoly.kakeibo.ai.core.TokenStore
 import work.chromoly.kakeibo.ai.core.awaitReachable
 import work.chromoly.kakeibo.ai.core.failureMessage
 import work.chromoly.kakeibo.ai.core.normalizeServerUrl
+import work.chromoly.kakeibo.ai.widget.CaptureWidgetProvider
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -122,6 +123,10 @@ class Repository(
     private val initMutex = Mutex()
     private var initialized = false
 
+    /** ウィジェット用に未送信件数だけを先に読み込むための別ミューテックス。 */
+    private val outboxInitMutex = Mutex()
+    private var outboxInitialized = false
+
     /** 送信の同時実行よけ (Worker と「今すぐ送信」の二重起動を防ぐ)。 */
     private val syncMutex = Mutex()
 
@@ -148,6 +153,14 @@ class Repository(
                 scheduler.schedule(settings.settings.value.wifiOnly)
             }
         }
+        // 未送信件数はアプリの画面が開いているかに関係なく反映する。
+        // 画面 (Compose) 側で更新すると、バックグラウンド送信やアプリを
+        // 開かずに終わったときにウィジェットが古いまま残る。
+        scope.launch {
+            outbox.items.drop(1).collect { items ->
+                CaptureWidgetProvider.refresh(context, items.size)
+            }
+        }
     }
 
     // ------------------------------------------------------------ 起動
@@ -156,7 +169,7 @@ class Repository(
         initMutex.withLock {
             if (initialized) return
             settings.load()
-            outbox.load()
+            ensureOutboxLoaded()
             drafts.load()
             accountStore.load()
             _loggedIn.value = tokenStore.read() != null
@@ -166,6 +179,25 @@ class Repository(
         if (outbox.items.value.isNotEmpty()) {
             scheduler.schedule(settings.settings.value.wifiOnly)
         }
+    }
+
+    /** 未送信キューだけを読み込み、ウィジェットの表示を最新にする。 */
+    private suspend fun ensureOutboxLoaded() {
+        outboxInitMutex.withLock {
+            if (!outboxInitialized) {
+                outbox.load()
+                outboxInitialized = true
+            }
+        }
+        CaptureWidgetProvider.refresh(context, outbox.items.value.size)
+    }
+
+    /**
+     * ウィジェットがホーム画面に置かれた / 端末再起動後に呼ばれる。
+     * アプリの画面を開かなくても未送信件数を読み直して反映する。
+     */
+    suspend fun syncWidget() {
+        ensureOutboxLoaded()
     }
 
     // ------------------------------------------------------------ ログイン
