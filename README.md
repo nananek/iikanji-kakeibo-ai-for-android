@@ -26,9 +26,10 @@ F-Droid クライアントで下の QR を読み取るか、リポジトリ URL 
 https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo
 ```
 
+- 指紋 (SHA-256): `FC:88:AA:C7:13:6C:24:D8:5F:CE:22:BA:C5:A0:B0:0F:B8:33:8F:56:D1:4D:4F:BE:0D:84:F9:4E:DC:66:6F:2E`
 - F-Droid 本体: <https://f-droid.org/F-Droid.apk>
 - 追加: F-Droid → 設定 → リポジトリ → ＋ → QR を読み取る（または URL を入力）
-- 署名証明書の指紋 (SHA-256) は [配布ページ](https://nananek.github.io/iikanji-kakeibo-ai-for-android/) に表示されます
+- QR にはリポジトリ URL と指紋が含まれます。指紋は [配布ページ](https://nananek.github.io/iikanji-kakeibo-ai-for-android/) にも表示されます
 - バージョンを上げて GitHub Release を公開すると、GitHub Actions が APK をビルドして配布します（手順は [fdroid/README.md](fdroid/README.md)）
 - このリポジトリの署名鍵は自分のビルド用です。APK は自己署名（`CN=nananek`）。
 

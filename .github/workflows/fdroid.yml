@@ -308,16 +308,29 @@ jobs:
           repo_url = "https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo"
           fingerprint = sys.argv[1]
           template = pathlib.Path("fdroid/landing.html").read_text(encoding="utf-8")
-          if "__REPO_URL__" not in template or "__FINGERPRINT__" not in template:
+          if (
+              "__REPO_URL__" not in template
+              or "__REPO_URL_WITH_FINGERPRINT__" not in template
+              or "__FINGERPRINT__" not in template
+          ):
               sys.exit("landing.html is missing placeholder")
-          html = template.replace("__REPO_URL__", repo_url).replace("__FINGERPRINT__", fingerprint)
+          fingerprint_hex = fingerprint.replace(":", "").upper()
+          repo_url_with_fingerprint = f"{repo_url}?fingerprint={fingerprint_hex}"
+          html = (
+              template.replace("__REPO_URL__", repo_url)
+              .replace("__REPO_URL_WITH_FINGERPRINT__", repo_url_with_fingerprint)
+              .replace("__FINGERPRINT__", fingerprint)
+          )
           pathlib.Path("public/index.html").write_text(html, encoding="utf-8")
           PY
-          python3 - <<'PY'
+          python3 - "$FINGERPRINT" <<'PY'
           import segno
+          import sys
 
+          repo_url = "https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo"
+          fingerprint_hex = sys.argv[1].replace(":", "").upper()
           segno.make(
-              "https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo",
+              f"{repo_url}?fingerprint={fingerprint_hex}",
               micro=False,
           ).save("public/fdroid-qr.png", scale=10, border=4)
           PY
