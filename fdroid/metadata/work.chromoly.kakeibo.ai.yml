@@ -1,0 +1,24 @@
+Categories:
+  - Money
+License: Sustainable Use License v1.0
+AuthorName: nananek
+SourceCode: https://github.com/nananek/iikanji-kakeibo-ai-for-android
+IssueTracker: https://github.com/nananek/iikanji-kakeibo-ai-for-android/issues
+WebSite: https://github.com/nananek/iikanji-kakeibo-ai-for-android
+Summary: AI receipt journaling for iikanji-kakeibo, with an offline queue
+Description: |-
+  いいかんじ™家計簿 (self-hosted) の AI 証憑仕訳だけを扱うクライアント。
+
+  * 撮影 / フォトライブラリから証憑画像を追加 (撮影した写真は端末の
+    DCIM/レシート アルバムにも保存)
+  * AI 下書きの一覧と、日付・摘要・勘定科目・金額の編集
+  * モバイル通信では撮りため、Wi-Fi につながったときに自動送信
+  * 送信エラー履歴と再試行
+  * ログインは OAuth 2.1 (認可コード + PKCE) とパスキー。パスワードは
+    アプリに入力しない
+
+  自分のサーバーの URL を設定して使うアプリで、既定の接続先はない。
+RepoType: git
+Repo: https://github.com/nananek/iikanji-kakeibo-ai-for-android
+AutoUpdateMode: None
+UpdateCheckMode: None

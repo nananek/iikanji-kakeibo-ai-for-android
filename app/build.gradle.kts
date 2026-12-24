@@ -34,8 +34,8 @@ android {
         applicationId = "work.chromoly.kakeibo.ai"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.5.1"
+        versionCode = 9
+        versionName = "1.5.2"
 
         // OAuth 2.1 の戻り先 (RFC 8252 §7.1)。applicationId と揃える。
         buildConfigField(
