@@ -1,7 +1,7 @@
 # F-Droid 配布
 
 Android APK は GitHub Pages 上の自前 F-Droid リポジトリで配布します。
-`.github/workflows/fdroid.yml` がタグ `v*` の push（または手動実行）を起点に、
+`.github/workflows/fdroid.yml` が GitHub Release の公開（`published`、または手動実行）を起点に、
 署名済み APK のビルド、F-Droid リポジトリの生成、GitHub Pages へのデプロイまで行います。
 
 - リポジトリ URL: `https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo`
@@ -32,15 +32,16 @@ GitHub Pages のルートには従来どおり `index.html`、`fdroid-qr.png`、
 ## リリース手順
 
 1. `app/build.gradle.kts` の `versionName` と `versionCode` を上げる。
-   - `versionName` はタグ名から先頭の `v` を除いた文字列と一致させる。
+   - `versionName` は Release のタグ名から先頭の `v` を除いた文字列と一致させる。
    - `versionCode` は `app/build.gradle.kts` の明示値を使う（`GITHUB_RUN_NUMBER` は使わない）。
 2. 変更を `main` にマージする。
-3. タグを打って push する。
+3. GitHub Release を作成し、新しいタグ（例: `v1.5.2`）を付けて公開する。
 
 ```sh
-git tag v1.5.2
-git push origin v1.5.2
+gh release create v1.5.2 --title "v1.5.2" --notes "AI証憑仕訳 1.5.2"
 ```
+
+Release が `published` になると `fdroid.yml` が起動します。
 
 `fdroid.yml` は次の順で処理します。
 
@@ -49,7 +50,7 @@ git push origin v1.5.2
 3. `fdroid update` で `index-v2.json` / `index-v1.jar` / `index.xml` などを生成する
 4. `public/` にランディングページ、URL のみの QR、`repo/` を組み立て、GitHub Pages にデプロイする
 
-タグと `versionName` が一致しない場合、Secret が空の場合、旧 APK が見つからない場合は失敗します。
+Release のタグと `versionName` が一致しない場合、Secret が空の場合、旧 APK が見つからない場合は失敗します。
 
 ## GitHub Pages の設定
 

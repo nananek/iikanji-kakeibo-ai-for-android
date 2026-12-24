@@ -1,8 +1,8 @@
 name: fdroid
 
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -20,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
           persist-credentials: false
 
       - uses: actions/setup-java@v6
@@ -46,6 +47,8 @@ jobs:
 
       - name: Resolve version
         id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -63,13 +66,15 @@ jobs:
           version_code = code_match.group(1)
           if not re.fullmatch(r"[0-9][A-Za-z0-9.+~-]*", version_name):
               sys.exit(f"invalid versionName: {version_name!r}")
-          if os.environ.get("GITHUB_REF_TYPE") == "tag":
-              tag = os.environ["GITHUB_REF_NAME"]
-              if not tag.startswith("v"):
-                  sys.exit(f"unexpected tag format: {tag!r}")
-              if tag[1:] != version_name:
+          release_tag = os.environ.get("RELEASE_TAG", "")
+          if os.environ.get("GITHUB_EVENT_NAME") == "release" and not release_tag:
+              sys.exit("release tag name is missing")
+          if release_tag:
+              if not release_tag.startswith("v"):
+                  sys.exit(f"unexpected release tag format: {release_tag!r}")
+              if release_tag[1:] != version_name:
                   sys.exit(
-                      f"tag {tag!r} does not match versionName {version_name!r} "
+                      f"release tag {release_tag!r} does not match versionName {version_name!r} "
                       "in app/build.gradle.kts"
                   )
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fp:
