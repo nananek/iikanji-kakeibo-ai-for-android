@@ -1,0 +1,362 @@
+name: fdroid
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-37.1" "build-tools;36.0.0" "build-tools;37.0.0"
+          echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Install fdroidserver
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user --upgrade fdroidserver segno
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve version
+        id: version
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+          import sys
+
+          gradle = pathlib.Path("app/build.gradle.kts").read_text(encoding="utf-8")
+          name_match = re.search(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle, re.M)
+          code_match = re.search(r'^\s*versionCode\s*=\s*([0-9]+)\s*$', gradle, re.M)
+          if not name_match or not code_match:
+              sys.exit("versionName or versionCode not found in app/build.gradle.kts")
+          version_name = name_match.group(1)
+          version_code = code_match.group(1)
+          if not re.fullmatch(r"[0-9][A-Za-z0-9.+~-]*", version_name):
+              sys.exit(f"invalid versionName: {version_name!r}")
+          if os.environ.get("GITHUB_REF_TYPE") == "tag":
+              tag = os.environ["GITHUB_REF_NAME"]
+              if not tag.startswith("v"):
+                  sys.exit(f"unexpected tag format: {tag!r}")
+              if tag[1:] != version_name:
+                  sys.exit(
+                      f"tag {tag!r} does not match versionName {version_name!r} "
+                      "in app/build.gradle.kts"
+                  )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fp:
+              fp.write(f"version_name={version_name}\n")
+              fp.write(f"version_code={version_code}\n")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fp:
+              fp.write(f"VERSION_NAME={version_name}\n")
+              fp.write(f"VERSION_CODE={version_code}\n")
+          PY
+
+      - name: Prepare release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import base64
+          import os
+          import pathlib
+          import sys
+
+          outdir = pathlib.Path(sys.argv[1])
+          b64 = os.environ.get("ANDROID_KEYSTORE_BASE64", "")
+          store_password = os.environ.get("ANDROID_KEYSTORE_PASSWORD", "")
+          key_alias = os.environ.get("ANDROID_KEY_ALIAS", "")
+          key_password = os.environ.get("ANDROID_KEY_PASSWORD", "")
+          if not (b64 and store_password and key_alias and key_password):
+              sys.exit("required Android signing secret is missing")
+          try:
+              raw = base64.b64decode("".join(b64.split()), validate=True)
+          except Exception as exc:
+              sys.exit(f"could not decode ANDROID_KEYSTORE_BASE64: {exc}")
+          if not raw:
+              sys.exit("decoded Android keystore is empty")
+          ks_path = outdir / "android-release.jks"
+          ks_path.write_bytes(raw)
+          ks_path.chmod(0o600)
+
+          def escape_property(value: str) -> str:
+              out = []
+              for ch in value:
+                  if ch == "\\":
+                      out.append("\\\\")
+                  elif ch == "\n":
+                      out.append("\\n")
+                  elif ch == "\r":
+                      out.append("\\r")
+                  elif ch == "\t":
+                      out.append("\\t")
+                  elif ch == "\f":
+                      out.append("\\f")
+                  else:
+                      out.append(ch)
+              escaped = "".join(out)
+              if escaped.startswith(" "):
+                  escaped = "\\" + escaped
+              return escaped
+
+          props_path = outdir / "keystore.properties"
+          props_path.write_text(
+              "\n".join(
+                  [
+                      f"storeFile={escape_property(str(ks_path))}",
+                      f"storePassword={escape_property(store_password)}",
+                      f"keyAlias={escape_property(key_alias)}",
+                      f"keyPassword={escape_property(key_password)}",
+                  ]
+              )
+              + "\n",
+              encoding="utf-8",
+          )
+          props_path.chmod(0o600)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fp:
+              fp.write(f"KAKEIBO_KEYSTORE_PROPERTIES={props_path}\n")
+          PY
+
+      - name: Build release APK
+        run: ./gradlew --no-daemon :app:assembleRelease --console=plain
+
+      - name: Verify release APK
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/release/app-release.apk"
+          test -f "$apk"
+          apksigner verify --verbose --print-certs "$apk"
+          python3 - "$apk" <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+
+          apk = sys.argv[1]
+          out = subprocess.check_output(["aapt", "dump", "badging", apk], text=True)
+          match = re.search(
+              r"^package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']+)'",
+              out,
+              re.M,
+          )
+          if not match:
+              sys.exit("could not parse package info from aapt output")
+          package, version_code, version_name = match.groups()
+          if package != "work.chromoly.kakeibo.ai":
+              sys.exit(f"unexpected package name: {package}")
+          if version_code != os.environ["VERSION_CODE"]:
+              sys.exit(
+                  f"APK versionCode {version_code} does not match expected {os.environ['VERSION_CODE']}"
+              )
+          if version_name != os.environ["VERSION_NAME"]:
+              sys.exit(
+                  f"APK versionName {version_name} does not match expected {os.environ['VERSION_NAME']}"
+              )
+          PY
+
+      - uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: gh-pages
+          persist-credentials: false
+
+      - name: Prepare F-Droid repository
+        env:
+          FDROID_KEYSTORE_BASE64: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
+          FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+          FDROID_KEY_ALIAS: ${{ secrets.FDROID_KEY_ALIAS }}
+          FDROID_KEY_PASSWORD: ${{ secrets.FDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          existing=(gh-pages/repo/work.chromoly.kakeibo.ai_*.apk)
+          if [ "${#existing[@]}" -eq 0 ]; then
+            echo "no existing APKs found in gh-pages/repo" >&2
+            exit 1
+          fi
+          mkdir -p fdroid/repo
+          for apk in "${existing[@]}"; do
+            cp "$apk" fdroid/repo/
+          done
+          cp app/build/outputs/apk/release/app-release.apk \
+            "fdroid/repo/work.chromoly.kakeibo.ai_${VERSION_CODE}.apk"
+          cp docs/repo_icon.png fdroid/icon.png
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          import pathlib
+          import sys
+
+          b64 = os.environ.get("FDROID_KEYSTORE_BASE64", "")
+          store_password = os.environ.get("FDROID_KEYSTORE_PASSWORD", "")
+          key_alias = os.environ.get("FDROID_KEY_ALIAS", "")
+          key_password = os.environ.get("FDROID_KEY_PASSWORD", "")
+          if not (b64 and store_password and key_alias and key_password):
+              sys.exit("required F-Droid signing secret is missing")
+          try:
+              raw = base64.b64decode("".join(b64.split()), validate=True)
+          except Exception as exc:
+              sys.exit(f"could not decode FDROID_KEYSTORE_BASE64: {exc}")
+          if not raw:
+              sys.exit("decoded F-Droid keystore is empty")
+          ks_path = pathlib.Path("fdroid/keystore.jks")
+          ks_path.write_bytes(raw)
+          ks_path.chmod(0o600)
+
+          config = pathlib.Path("fdroid/config.yml")
+          lines = [
+              f"keystore: {json.dumps('keystore.jks')}",
+              f"repo_keyalias: {json.dumps(key_alias)}",
+              f"keystorepass: {json.dumps(store_password)}",
+              f"keypass: {json.dumps(key_password)}",
+          ]
+          with config.open("a", encoding="utf-8") as fp:
+              fp.write("\n" + "\n".join(lines) + "\n")
+          config.chmod(0o600)
+          PY
+
+      - name: Generate F-Droid index
+        run: |
+          set -euo pipefail
+          cd fdroid
+          fdroid update --verbose
+
+      - name: Verify F-Droid index
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import sys
+
+          index = json.loads(pathlib.Path("fdroid/repo/index-v2.json").read_text(encoding="utf-8"))
+          package = index.get("packages", {}).get("work.chromoly.kakeibo.ai")
+          if not package:
+              sys.exit("work.chromoly.kakeibo.ai is missing from index-v2.json")
+          versions = package.get("versions", {})
+          matching = [
+              entry
+              for entry in versions.values()
+              if int(entry.get("manifest", {}).get("versionCode", -1))
+              == int(os.environ["VERSION_CODE"])
+          ]
+          if not matching:
+              sys.exit(f"versionCode {os.environ['VERSION_CODE']} is missing from index-v2.json")
+          if not any(
+              entry.get("manifest", {}).get("versionName") == os.environ["VERSION_NAME"]
+              for entry in matching
+          ):
+              sys.exit(
+                  f"versionName for {os.environ['VERSION_CODE']} does not match "
+                  f"{os.environ['VERSION_NAME']!r}"
+              )
+          codes = {
+              int(entry.get("manifest", {}).get("versionCode", -1))
+              for entry in versions.values()
+          }
+          old_codes = sorted(
+              int(path.stem.rsplit("_", 1)[1])
+              for path in pathlib.Path("gh-pages/repo").glob("work.chromoly.kakeibo.ai_*.apk")
+              if path.stem.rsplit("_", 1)[1].isdigit()
+          )
+          missing = [code for code in old_codes if code not in codes]
+          if missing:
+              sys.exit(f"existing versions missing from index-v2.json: {missing}")
+          PY
+
+      - name: Build Pages artifact
+        env:
+          FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+          FDROID_KEY_ALIAS: ${{ secrets.FDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          KEYTOOL_OUTPUT=$(
+            LC_ALL=C keytool -list -v \
+              -keystore fdroid/keystore.jks \
+              -alias "$FDROID_KEY_ALIAS" \
+              -storepass:env FDROID_KEYSTORE_PASSWORD
+          )
+          FINGERPRINT=$(
+            printf '%s\n' "$KEYTOOL_OUTPUT" \
+              | sed -n 's/^[[:space:]]*SHA256: //p'
+          )
+          case "$FINGERPRINT" in
+            ""|*$'\n'*)
+              echo "could not read a single F-Droid repo fingerprint" >&2
+              exit 1
+              ;;
+          esac
+          rm -rf public
+          mkdir -p public/repo
+          cp -a fdroid/repo/. public/repo/
+          python3 - "$FINGERPRINT" <<'PY'
+          import pathlib
+          import sys
+
+          repo_url = "https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo"
+          fingerprint = sys.argv[1]
+          template = pathlib.Path("fdroid/landing.html").read_text(encoding="utf-8")
+          if "__REPO_URL__" not in template or "__FINGERPRINT__" not in template:
+              sys.exit("landing.html is missing placeholder")
+          html = template.replace("__REPO_URL__", repo_url).replace("__FINGERPRINT__", fingerprint)
+          pathlib.Path("public/index.html").write_text(html, encoding="utf-8")
+          PY
+          python3 - <<'PY'
+          import segno
+
+          segno.make(
+              "https://nananek.github.io/iikanji-kakeibo-ai-for-android/repo",
+              micro=False,
+          ).save("public/fdroid-qr.png", scale=10, border=4)
+          PY
+          if [ -f gh-pages/.nojekyll ]; then
+            cp gh-pages/.nojekyll public/.nojekyll
+          fi
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
