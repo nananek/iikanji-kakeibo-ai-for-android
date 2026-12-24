@@ -191,12 +191,6 @@ jobs:
               )
           PY
 
-      - uses: actions/checkout@v7
-        with:
-          ref: gh-pages
-          path: gh-pages
-          persist-credentials: false
-
       - name: Prepare F-Droid repository
         env:
           FDROID_KEYSTORE_BASE64: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
@@ -205,16 +199,7 @@ jobs:
           FDROID_KEY_PASSWORD: ${{ secrets.FDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          existing=(gh-pages/repo/work.chromoly.kakeibo.ai_*.apk)
-          if [ "${#existing[@]}" -eq 0 ]; then
-            echo "no existing APKs found in gh-pages/repo" >&2
-            exit 1
-          fi
           mkdir -p fdroid/repo
-          for apk in "${existing[@]}"; do
-            cp "$apk" fdroid/repo/
-          done
           cp app/build/outputs/apk/release/app-release.apk \
             "fdroid/repo/work.chromoly.kakeibo.ai_${VERSION_CODE}.apk"
           cp docs/repo_icon.png fdroid/icon.png
@@ -289,18 +274,6 @@ jobs:
                   f"versionName for {os.environ['VERSION_CODE']} does not match "
                   f"{os.environ['VERSION_NAME']!r}"
               )
-          codes = {
-              int(entry.get("manifest", {}).get("versionCode", -1))
-              for entry in versions.values()
-          }
-          old_codes = sorted(
-              int(path.stem.rsplit("_", 1)[1])
-              for path in pathlib.Path("gh-pages/repo").glob("work.chromoly.kakeibo.ai_*.apk")
-              if path.stem.rsplit("_", 1)[1].isdigit()
-          )
-          missing = [code for code in old_codes if code not in codes]
-          if missing:
-              sys.exit(f"existing versions missing from index-v2.json: {missing}")
           PY
 
       - name: Build Pages artifact
@@ -348,9 +321,7 @@ jobs:
               micro=False,
           ).save("public/fdroid-qr.png", scale=10, border=4)
           PY
-          if [ -f gh-pages/.nojekyll ]; then
-            cp gh-pages/.nojekyll public/.nojekyll
-          fi
+          touch public/.nojekyll
 
       - uses: actions/upload-pages-artifact@v5
         with:

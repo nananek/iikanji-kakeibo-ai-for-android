@@ -46,17 +46,21 @@ Release が `published` になると `fdroid.yml` が起動します。
 `fdroid.yml` は次の順で処理します。
 
 1. `KAKEIBO_KEYSTORE_PROPERTIES` を設定して `./gradlew :app:assembleRelease` を実行し、署名済み APK を作る
-2. `gh-pages` ブランチの `repo/*.apk` を引き継ぎ、新しい APK を `work.chromoly.kakeibo.ai_<versionCode>.apk` として置く
+2. 今回の APK を `work.chromoly.kakeibo.ai_<versionCode>.apk` として F-Droid リポジトリに置く
 3. `fdroid update` で `index-v2.json` / `index-v1.jar` / `index.xml` などを生成する
 4. `public/` にランディングページ、URL のみの QR、`repo/` を組み立て、GitHub Pages にデプロイする
 
-Release のタグと `versionName` が一致しない場合、Secret が空の場合、旧 APK が見つからない場合は失敗します。
+この workflow は `gh-pages` ブランチを参照せず、今回の APK だけからリポジトリを生成します。
+Release のタグと `versionName` が一致しない場合や、必要な Secret が空の場合は失敗します。
 
 ## GitHub Pages の設定
 
 リポジトリの **Settings → Pages** で Source を **GitHub Actions** にします。
-旧来の `gh-pages` ブランチへの手動コミットではなく、Actions の成果物をデプロイします。
-`gh-pages` ブランチは旧 APK（`_1`〜`_8`）の引き継ぎ元として参照するだけで、ワークフローからは更新しません。
+Actions の成果物をデプロイするため、`gh-pages` ブランチは不要です。ブランチが存在しない状態からでも
+Release の公開を起点に Pages artifact を作成できます。現在のリリースを最初に公開するときは、
+Actions → `fdroid` → **Run workflow** から `main` を選んで手動実行してください。
+Environment `github-pages` にデプロイ制限がある場合は、Deployment branches and tags で
+`v*` タグと `main` ブランチを許可してください（リリースはタグ、初回の手動実行は main から動きます）。
 
 ## 初回・ローカルでの確認
 
