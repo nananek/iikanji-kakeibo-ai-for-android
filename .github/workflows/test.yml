@@ -18,6 +18,6 @@ jobs:
         with:
           packages: 'platforms;android-37.0 build-tools;37.0.0'
       - name: Unit tests (core + app, JVM)
-        run: ./gradlew :core:test :app:testDebugUnitTest --console=plain
+        run: ./.github/scripts/gradle-with-retry.sh test :core:test :app:testDebugUnitTest
       - name: Assemble debug
-        run: ./gradlew :app:assembleDebug --console=plain
+        run: ./.github/scripts/gradle-with-retry.sh assemble :app:assembleDebug

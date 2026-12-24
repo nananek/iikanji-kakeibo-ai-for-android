@@ -155,7 +155,7 @@ jobs:
           PY
 
       - name: Build release APK
-        run: ./gradlew --no-daemon :app:assembleRelease --console=plain
+        run: ./.github/scripts/gradle-with-retry.sh release --no-daemon :app:assembleRelease
 
       - name: Verify release APK
         run: |
