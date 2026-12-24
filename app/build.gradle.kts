@@ -24,7 +24,11 @@ val keystoreProperties = Properties().apply {
 
 android {
     namespace = "work.chromoly.kakeibo.ai"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "work.chromoly.kakeibo.ai"
