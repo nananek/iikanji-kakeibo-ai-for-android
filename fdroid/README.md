@@ -11,6 +11,7 @@ Android APK は GitHub Pages 上の自前 F-Droid リポジトリで配布しま
 
 GitHub Pages のルートには従来どおり `index.html`、`fdroid-qr.png`、`repo/` を置きます。
 登録済みの F-Droid クライアントが参照する URL とレイアウトは変えません。
+README と配布ページの QR はリポジトリ URL と署名 fingerprint を一緒に含めます。
 
 ## 鍵と GitHub Secrets
 
@@ -48,7 +49,7 @@ Release が `published` になると `fdroid.yml` が起動します。
 1. `KAKEIBO_KEYSTORE_PROPERTIES` を設定して `./gradlew :app:assembleRelease` を実行し、署名済み APK を作る
 2. 今回の APK を `work.chromoly.kakeibo.ai_<versionCode>.apk` として F-Droid リポジトリに置く
 3. `fdroid update` で `index-v2.json` / `index-v1.jar` / `index.xml` などを生成する
-4. `public/` にランディングページ、URL のみの QR、`repo/` を組み立て、GitHub Pages にデプロイする
+4. `public/` にランディングページ、fingerprint 付き URL の QR、`repo/` を組み立て、GitHub Pages にデプロイする
 
 この workflow は `gh-pages` ブランチを参照せず、今回の APK だけからリポジトリを生成します。
 Release のタグと `versionName` が一致しない場合や、必要な Secret が空の場合は失敗します。
